@@ -195,18 +195,12 @@ class MoviesState with ChangeNotifier {
       return;
     }
 
-    try {
-      final movies = iterableMovies
-          .map((model) => Movie.fromJson(model))
-          .toList();
-      hasCachedUserMoviesSnapshot = true;
-      if (userMovies.isEmpty) {
-        cachedUserMovies = movies;
-      }
-      _notifyRatedMoviesCountChanged(movies);
-    } catch (error) {
-      debugPrint('Movie cache entries were ignored: $error');
+    final movies = Movie.parseList(iterableMovies, source: 'Movie cache');
+    hasCachedUserMoviesSnapshot = true;
+    if (userMovies.isEmpty) {
+      cachedUserMovies = movies;
     }
+    _notifyRatedMoviesCountChanged(movies);
   }
 
   Future<void> setInitialData() async {
@@ -337,15 +331,10 @@ class MoviesState with ChangeNotifier {
       debugPrint('Movies list cache decode skipped: $error');
       return null;
     }
-    List<MoviesList> moviesLists = [];
-
-    if (iterableMoviesLists.isNotEmpty) {
-      moviesLists = iterableMoviesLists.map((model) {
-        return MoviesList.fromJson(model);
-      }).toList();
-    }
-
-    return moviesLists;
+    return MoviesList.parseList(
+      iterableMoviesLists,
+      source: 'Movies list cache',
+    );
   }
 
   Future<void> _discardLegacyExternalListCache() async {
@@ -418,6 +407,58 @@ class MoviesState with ChangeNotifier {
 
   Future<bool> retryPendingAnonymousRatingSyncs() {
     return _drainPendingAnonymousRatingSyncs();
+  }
+
+  Future<void> migrateAnonymousSession(
+    String previousUserId,
+    String currentUserId,
+  ) async {
+    if (previousUserId.isEmpty ||
+        currentUserId.isEmpty ||
+        previousUserId == currentUserId) {
+      return;
+    }
+
+    await cacheInitialization;
+    await _ensurePendingAnonymousRatingSyncsLoaded();
+
+    final migratedByMovieId = <String, _PendingAnonymousRatingSync>{};
+    for (final pending in _pendingAnonymousRatingSyncs) {
+      if (pending.userId == null ||
+          pending.userId == previousUserId ||
+          pending.userId == currentUserId) {
+        migratedByMovieId[pending.movieId] = pending.copyWith(
+          userId: currentUserId,
+          attempts: 0,
+        );
+      }
+    }
+
+    final cachedMovies = userMovies.isNotEmpty ? userMovies : cachedUserMovies;
+    for (final movie in cachedMovies) {
+      if (movie.id.isEmpty || movie.movieRate == MovieRate.notRated) {
+        continue;
+      }
+      migratedByMovieId[movie.id] = _PendingAnonymousRatingSync(
+        movieId: movie.id,
+        movieRate: movie.movieRate,
+        userId: currentUserId,
+        attempts: 0,
+        updatedAt: movie.updated ?? DateTime.now().toUtc(),
+      );
+    }
+
+    _pendingAnonymousRatingSyncs = migratedByMovieId.values.toList()
+      ..sort((left, right) => left.updatedAt.compareTo(right.updatedAt));
+    await _writePendingAnonymousRatingSyncs();
+
+    if (_pendingAnonymousRatingSyncs.isNotEmpty) {
+      debugPrint(
+        'Guest session recovery preserved '
+        '${_pendingAnonymousRatingSyncs.length} cached library item(s).',
+      );
+      _scheduleAnonymousRatingSync(delay: Duration.zero);
+    }
   }
 
   Future<bool> flushPendingAnonymousRatingSyncs({Duration? timeout}) {
@@ -602,11 +643,13 @@ class MoviesState with ChangeNotifier {
   }
 
   void _removePendingAnonymousRatingSync(_PendingAnonymousRatingSync sync) {
+    final activeUserId = ServiceAgent.state?.userId;
     _pendingAnonymousRatingSyncs.removeWhere(
       (pending) =>
           pending.movieId == sync.movieId &&
           pending.movieRate == sync.movieRate &&
-          pending.userId == sync.userId &&
+          (pending.userId == sync.userId ||
+              (activeUserId != null && pending.userId == activeUserId)) &&
           pending.updatedAt.millisecondsSinceEpoch ==
               sync.updatedAt.millisecondsSinceEpoch,
     );
@@ -716,25 +759,19 @@ class MoviesState with ChangeNotifier {
   }
 
   getMappedMoviesList(List<MoviesList> moviesLists) {
-    var lists = moviesLists.map((ml) {
-      final movies = ml.listMovies.map((movie) {
-        final userMovie = userMovies.where((um) => um.id == movie.id);
-
-        if (userMovie.isNotEmpty) {
-          movie.movieRate = userMovie.first.movieRate;
-        } else {
-          movie.movieRate = MovieRate.notRated;
-        }
-
-        return movie;
-      }).toList();
-
-      ml.listMovies = movies;
-
-      return ml;
-    }).toList();
-
-    return lists;
+    final rates = {
+      for (final movie in userMovies)
+        (movie.movieType, movie.id): movie.movieRate,
+    };
+    // Enrich the existing source-ordered entries; hydration must never replace
+    // their collection or row identity, including overlapping movie/TV IDs.
+    for (final list in moviesLists) {
+      for (final movie in list.listMovies) {
+        movie.movieRate =
+            rates[(movie.movieType, movie.id)] ?? MovieRate.notRated;
+      }
+    }
+    return moviesLists;
   }
 
   MoviesList addMoviesList(String listName, int order) {

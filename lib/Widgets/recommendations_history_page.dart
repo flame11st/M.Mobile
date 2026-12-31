@@ -696,7 +696,7 @@ class _HistoryBatchCard extends StatelessWidget {
     final mediaLabel = summary.movieType == MovieType.tv ? 'TV' : 'Movies';
     final modeLabel = _modeLabel(summary.discoveryLevel);
     final date =
-        DateFormat('MMM d, yyyy').format(summary.generatedAt.toLocal());
+        DateFormat('MMM d, yyyy · h:mm a').format(summary.generatedAt.toLocal());
     final semantics = _joinSemanticSentences([
       '$date, $mediaLabel, $modeLabel, ${summary.itemCount} picks',
       'Open deck',
@@ -796,7 +796,7 @@ class _LegacyHistoryCard extends StatelessWidget {
             ),
             const SizedBox(height: Md3Spacing.x8),
             Text(
-              '${summary.itemCount} picks saved before decks carried session details.',
+              '${summary.itemCount} picks from older recommendations.',
               style: const TextStyle(
                 color: Md3Colors.muted,
                 fontSize: 14,
@@ -883,7 +883,7 @@ class _DetailHeader extends StatelessWidget {
             ),
             const SizedBox(height: Md3Spacing.x8),
             Text(
-              '$loadedItemCount of ${legacySummary!.itemCount} picks. Session mode and match evidence were not saved for these older recommendations.',
+              '$loadedItemCount of ${legacySummary!.itemCount} picks. Older picks don’t include explanations.',
               style: const TextStyle(
                 color: Md3Colors.muted,
                 fontSize: 15,
@@ -899,7 +899,7 @@ class _DetailHeader extends StatelessWidget {
     final media = summary!.movieType == MovieType.tv ? 'TV' : 'Movies';
     final mode = _modeLabel(summary!.discoveryLevel);
     final date =
-        DateFormat('MMMM d, yyyy').format(summary!.generatedAt.toLocal());
+        DateFormat('MMMM d, yyyy · h:mm a').format(summary!.generatedAt.toLocal());
     return Md3Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -958,7 +958,7 @@ class _HistoryItemCard extends StatelessWidget {
     final genres = movie.genres.take(2).join(' • ');
     final action = _actionPresentation(item.userAction, movie.movieRate);
     final fallbackExplanation = isLegacy
-        ? 'The explanation was not stored for this earlier recommendation.'
+        ? ''
         : 'The explanation was not available for this saved deck.';
     final explanation = item.explanation?.trim().isNotEmpty == true
         ? item.explanation!.trim()
@@ -1051,24 +1051,26 @@ class _HistoryItemCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: Md3Spacing.x12),
-            const Text(
-              'Why this pick',
-              style: TextStyle(
-                color: Md3Colors.text,
-                fontSize: 14,
-                fontWeight: FontWeight.w900,
+            if (explanation.isNotEmpty) ...[
+              const SizedBox(height: Md3Spacing.x12),
+              const Text(
+                'Why this pick',
+                style: TextStyle(
+                  color: Md3Colors.text,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              explanation,
-              style: const TextStyle(
-                color: Md3Colors.muted,
-                fontSize: 14,
-                height: 20 / 14,
+              const SizedBox(height: 4),
+              Text(
+                explanation,
+                style: const TextStyle(
+                  color: Md3Colors.muted,
+                  fontSize: 14,
+                  height: 20 / 14,
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -1360,7 +1362,7 @@ String _joinSemanticSentences(Iterable<String> parts) {
   }
   if (action == 'seen-rated') {
     return (
-      label: 'Rated ${MovieRate.opinionLabel(movieRate)}',
+      label: MovieRate.opinionLabel(movieRate),
       icon: Icons.check_circle_outline_rounded,
       color: Md3Colors.success,
     );

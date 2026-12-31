@@ -52,13 +52,19 @@ void main() {
             ),
           ),
           ChangeNotifierProvider(
-            create: (context) => MoviesState(
-              onRatedMoviesCountChanged: (count) {
-                unawaited(
-                  context.read<UserState>().setCachedRatedMoviesCount(count),
-                );
-              },
-            ),
+            create: (context) {
+              final moviesState = MoviesState(
+                onRatedMoviesCountChanged: (count) {
+                  unawaited(
+                    context.read<UserState>().setCachedRatedMoviesCount(count),
+                  );
+                },
+              );
+              context.read<UserState>().registerAnonymousSessionMigration(
+                moviesState.migrateAnonymousSession,
+              );
+              return moviesState;
+            },
           ),
           ChangeNotifierProvider(create: (context) => LoaderState()),
         ],

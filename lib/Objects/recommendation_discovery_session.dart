@@ -40,25 +40,31 @@ class RecommendationDiscoverySession {
   });
 
   factory RecommendationDiscoverySession.fromJson(Map<String, dynamic> json) {
-    final itemModels = json['items'] is Iterable ? json['items'] : [];
-
-    final items =
-        itemModels.map<Movie>((model) => Movie.fromJson(model)).toList();
+    final items = Movie.parseList(json['items'], source: 'Recommendation deck');
+    final movieTypeIndex = _int(json['movieType']);
+    final discoveryLevelIndex = _int(json['discoveryLevel']);
 
     return RecommendationDiscoverySession(
-      sessionId: json['sessionId'],
-      batchId: json['batchId'],
-      movieType: MovieType.values[json['movieType'] ?? 0],
+      sessionId: '${json['sessionId'] ?? ''}'.trim(),
+      batchId: '${json['batchId'] ?? ''}'.trim(),
+      movieType: movieTypeIndex >= 0 && movieTypeIndex < MovieType.values.length
+          ? MovieType.values[movieTypeIndex]
+          : MovieType.movie,
       discoveryLevel:
-          RecommendationDiscoveryLevel.values[json['discoveryLevel'] ?? 0],
-      expiresAt:
-          json['expiresAt'] == null ? null : DateTime.parse(json['expiresAt']),
+          discoveryLevelIndex >= 0 &&
+              discoveryLevelIndex < RecommendationDiscoveryLevel.values.length
+          ? RecommendationDiscoveryLevel.values[discoveryLevelIndex]
+          : RecommendationDiscoveryLevel.balanced,
+      expiresAt: DateTime.tryParse('${json['expiresAt'] ?? ''}'),
       items: items,
-      nextCursor: json['nextCursor'] ?? 0,
+      nextCursor: _int(json['nextCursor']),
       hasMore: json['hasMore'] ?? false,
-      pageSize: json['pageSize'] ?? 10,
-      requestedCount: json['requestedCount'] ?? json['pageSize'] ?? 10,
-      availableCount: json['availableCount'] ?? items.length,
+      pageSize: _int(json['pageSize'], fallback: 10),
+      requestedCount: _int(
+        json['requestedCount'],
+        fallback: _int(json['pageSize'], fallback: 10),
+      ),
+      availableCount: _int(json['availableCount'], fallback: items.length),
       isPartial: json['isPartial'] ?? false,
       alternativesExhausted: json['alternativesExhausted'] ?? false,
       origin: RecommendationDeckOrigin.fromJson(json['origin']),
@@ -72,6 +78,11 @@ class RecommendationDiscoverySession {
           : null,
     );
   }
+}
+
+int _int(dynamic value, {int fallback = 0}) {
+  if (value is num) return value.toInt();
+  return int.tryParse('${value ?? ''}'.trim()) ?? fallback;
 }
 
 enum RecommendationDeckOrigin {
@@ -157,9 +168,9 @@ class RecommendationAllowance {
           : DateTime.tryParse(json['resetAtUtc']),
       rewardedCreditTransitions: json['rewardedCreditTransitions'] is Iterable
           ? (json['rewardedCreditTransitions'] as Iterable)
-              .whereType<Map<String, dynamic>>()
-              .map(RewardedDeckCreditTransition.fromJson)
-              .toList(growable: false)
+                .whereType<Map<String, dynamic>>()
+                .map(RewardedDeckCreditTransition.fromJson)
+                .toList(growable: false)
           : const [],
     );
   }

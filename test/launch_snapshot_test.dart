@@ -90,105 +90,108 @@ void main() {
     expect(decoded.lastSuccessfulLibraryRefreshAt, refreshedAt);
   });
 
-  test('legacy anonymous onboarding state migrates into launch snapshot',
-      () async {
-    FlutterSecureStorage.setMockInitialValues({
-      'token': 'access',
-      'refreshToken': 'refresh',
-      'userId': 'guest-legacy',
-      'isIncognitoMode': 'true',
-      'onboardingStarted': 'true',
-      'onboardingCompleted': 'true',
-      'onboardingSkipped': 'false',
-    });
+  test(
+    'legacy anonymous onboarding state migrates into launch snapshot',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({
+        'token': 'access',
+        'refreshToken': 'refresh',
+        'userId': 'guest-legacy',
+        'isIncognitoMode': 'true',
+        'onboardingStarted': 'true',
+        'onboardingCompleted': 'true',
+        'onboardingSkipped': 'false',
+      });
 
-    const storage = FlutterSecureStorage();
-    final state = UserState(storage: storage);
-    await state.initialization;
+      const storage = FlutterSecureStorage();
+      final state = UserState(storage: storage);
+      await state.initialization;
 
-    expect(state.isUserAuthorizedOrInIncognitoMode, isTrue);
-    expect(state.onboardingStage, OnboardingStage.completed);
-    expect(state.launchDestination, LaunchDestination.discover);
+      expect(state.isUserAuthorizedOrInIncognitoMode, isTrue);
+      expect(state.onboardingStage, OnboardingStage.completed);
+      expect(state.launchDestination, LaunchDestination.discover);
 
-    final encodedSnapshot =
-        await storage.read(key: UserState.launchSnapshotKey);
-    final snapshot = LaunchSnapshot.fromJson(
-      jsonDecode(encodedSnapshot!) as Map<String, dynamic>,
-    );
-    expect(snapshot.userId, 'guest-legacy');
-    expect(snapshot.onboardingStage, OnboardingStage.completed);
-  });
+      final encodedSnapshot = await storage.read(
+        key: UserState.launchSnapshotKey,
+      );
+      final snapshot = LaunchSnapshot.fromJson(
+        jsonDecode(encodedSnapshot!) as Map<String, dynamic>,
+      );
+      expect(snapshot.userId, 'guest-legacy');
+      expect(snapshot.onboardingStage, OnboardingStage.completed);
+    },
+  );
 
-  test('cached movies hydrate before startup routing uses their count',
-      () async {
-    FlutterSecureStorage.setMockInitialValues({
-      'movies': jsonEncode([
-        _movie(id: 'liked', movieRate: MovieRate.liked),
-        _movie(id: 'okay', movieRate: MovieRate.okay),
-        _movie(id: 'watchlist', movieRate: MovieRate.addedToWatchlist),
-      ]),
-    });
+  test(
+    'cached movies hydrate before startup routing uses their count',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({
+        'movies': jsonEncode([
+          _movie(id: 'liked', movieRate: MovieRate.liked),
+          _movie(id: 'okay', movieRate: MovieRate.okay),
+          _movie(id: 'watchlist', movieRate: MovieRate.addedToWatchlist),
+        ]),
+      });
 
-    int? observedRatedCount;
-    final state = MoviesState(
-      storage: const FlutterSecureStorage(),
-      onRatedMoviesCountChanged: (count) {
-        observedRatedCount = count;
-      },
-    );
+      int? observedRatedCount;
+      final state = MoviesState(
+        storage: const FlutterSecureStorage(),
+        onRatedMoviesCountChanged: (count) {
+          observedRatedCount = count;
+        },
+      );
 
-    await state.cacheInitialization;
+      await state.cacheInitialization;
 
-    expect(state.hasCachedUserMoviesSnapshot, isTrue);
-    expect(state.isCachedMoviesLoaded, isTrue);
-    expect(state.userMovies, hasLength(3));
-    expect(observedRatedCount, 2);
-  });
+      expect(state.hasCachedUserMoviesSnapshot, isTrue);
+      expect(state.isCachedMoviesLoaded, isTrue);
+      expect(state.userMovies, hasLength(3));
+      expect(observedRatedCount, 2);
+    },
+  );
 
   testWidgets(
-      'offline Discover preserves cached taste progress on compact phone',
-      (tester) async {
-    FlutterSecureStorage.setMockInitialValues({});
-    const storage = FlutterSecureStorage();
-    final userState = UserState(storage: storage);
-    await userState.initialization;
-    await userState.setCachedRatedMoviesCount(11);
-    final moviesState = MoviesState(storage: storage);
-    await moviesState.cacheInitialization;
+    'offline Discover preserves cached taste progress on compact phone',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      const storage = FlutterSecureStorage();
+      final userState = UserState(storage: storage);
+      await userState.initialization;
+      await userState.setCachedRatedMoviesCount(11);
+      final moviesState = MoviesState(storage: storage);
+      await moviesState.cacheInitialization;
 
-    await tester.binding.setSurfaceSize(const Size(360, 640));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(360, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<UserState>.value(value: userState),
-          ChangeNotifierProvider<MoviesState>.value(value: moviesState),
-        ],
-        child: MaterialApp(
-          home: DiscoverPage(
-            isOffline: true,
-            onRetry: () async {},
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<UserState>.value(value: userState),
+            ChangeNotifierProvider<MoviesState>.value(value: moviesState),
+          ],
+          child: MaterialApp(
+            home: DiscoverPage(isOffline: true, onRetry: () async {}),
           ),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pump();
 
-    expect(
-      find.text("You're offline. Your saved movies are still here."),
-      findsOneWidget,
-    );
-    expect(find.text('Your MovieDNA'), findsOneWidget);
-    expect(find.text('Early read · 11 ratings'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      expect(
+        find.text('Library refresh failed. Your saved movies are still here.'),
+        findsOneWidget,
+      );
+      expect(find.text('Your taste profile'), findsOneWidget);
+      expect(
+        find.text('11 ratings'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
-Movie _movie({
-  required String id,
-  required int movieRate,
-}) {
+Movie _movie({required String id, required int movieRate}) {
   return Movie(
     id: id,
     title: 'Movie $id',

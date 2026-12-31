@@ -29,6 +29,8 @@ abstract interface class RewardedInventoryGateway {
 
   Future<RewardedShowResult> show({
     required AuthoritativeRewardSink onReward,
+    String? ssvUserId,
+    String? ssvCustomData,
   });
 }
 
@@ -41,7 +43,7 @@ abstract interface class RewardedCreditGateway {
 
 class ManagedRewardedInventoryGateway implements RewardedInventoryGateway {
   ManagedRewardedInventoryGateway({AdInventoryCoordinator? coordinator})
-      : _coordinator = coordinator ?? AdManager.managedFormatInventory;
+    : _coordinator = coordinator ?? AdManager.managedFormatInventory;
 
   final AdInventoryCoordinator _coordinator;
 
@@ -66,17 +68,23 @@ class ManagedRewardedInventoryGateway implements RewardedInventoryGateway {
   @override
   Future<RewardedShowResult> show({
     required AuthoritativeRewardSink onReward,
+    String? ssvUserId,
+    String? ssvCustomData,
   }) async {
     if (!await AdManager.ensureManagedFormatConsent()) {
       return RewardedShowResult.unavailable;
     }
-    return _coordinator.showRewarded(onReward: onReward);
+    return _coordinator.showRewarded(
+      onReward: onReward,
+      ssvUserId: ssvUserId,
+      ssvCustomData: ssvCustomData,
+    );
   }
 }
 
 class DurableRewardedCreditGateway implements RewardedCreditGateway {
   DurableRewardedCreditGateway({RewardedDeckCreditService? service})
-      : _service = service ?? RewardedDeckCreditService();
+    : _service = service ?? RewardedDeckCreditService();
 
   final RewardedDeckCreditService _service;
 
@@ -84,8 +92,7 @@ class DurableRewardedCreditGateway implements RewardedCreditGateway {
   Future<RewardedDeckCreditGrant?> grant({
     required String userId,
     required AuthoritativeAdReward reward,
-  }) =>
-      _service.grantAuthoritativeReward(userId: userId, reward: reward);
+  }) => _service.grantAuthoritativeReward(userId: userId, reward: reward);
 }
 
 /// Owns the client-side value exchange without starting recommendation work.
@@ -98,9 +105,9 @@ class RewardedAllowanceFlowController extends ChangeNotifier {
     RewardedInventoryGateway? inventory,
     RewardedCreditGateway? credits,
     ProductAnalytics? analytics,
-  })  : _inventory = inventory ?? ManagedRewardedInventoryGateway(),
-        _credits = credits ?? DurableRewardedCreditGateway(),
-        _analytics = analytics ?? ProductAnalytics.instance {
+  }) : _inventory = inventory ?? ManagedRewardedInventoryGateway(),
+       _credits = credits ?? DurableRewardedCreditGateway(),
+       _analytics = analytics ?? ProductAnalytics.instance {
     _inventory.addListener(_inventoryChanged);
     _syncInventoryState();
   }
@@ -154,6 +161,8 @@ class RewardedAllowanceFlowController extends ChangeNotifier {
     _grantFuture = null;
     _allowance = null;
     final result = await _inventory.show(
+      ssvUserId: userId,
+      ssvCustomData: _attemptId,
       onReward: (reward) {
         if (_rewardAccepted) {
           return;
@@ -200,7 +209,8 @@ class RewardedAllowanceFlowController extends ChangeNotifier {
 
       _allowance = grant.allowance;
       unawaited(
-          _track(ProductAnalyticsEventName.rewardedCompleted, 'completed'));
+        _track(ProductAnalyticsEventName.rewardedCompleted, 'completed'),
+      );
       _setState(RewardedAllowanceFlowState.completed);
     } catch (_) {
       if (_disposed || !identical(grantFuture, _grantFuture)) {
@@ -243,10 +253,12 @@ class RewardedAllowanceFlowController extends ChangeNotifier {
           _setState(RewardedAllowanceFlowState.dismissedWithoutReward);
         }
       case ManagedAdState.failed:
-        unawaited(_trackFailure(
-          _playbackStarted ? 'playback' : 'load',
-          _inventory.snapshot.failureCode ?? 'provider_failure',
-        ));
+        unawaited(
+          _trackFailure(
+            _playbackStarted ? 'playback' : 'load',
+            _inventory.snapshot.failureCode ?? 'provider_failure',
+          ),
+        );
         _setState(
           _playbackStarted
               ? RewardedAllowanceFlowState.failedDuringPlayback
@@ -260,10 +272,7 @@ class RewardedAllowanceFlowController extends ChangeNotifier {
     }
   }
 
-  Future<void> _track(
-    ProductAnalyticsEventName event,
-    String suffix,
-  ) async {
+  Future<void> _track(ProductAnalyticsEventName event, String suffix) async {
     await _analytics.track(
       event,
       parameters: const {

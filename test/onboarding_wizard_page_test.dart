@@ -29,7 +29,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
-    expect(find.text('Taste profile ready'), findsOneWidget);
+    expect(find.text('Recommendations unlocked'), findsOneWidget);
     expect(find.text('Get Recommendations'), findsOneWidget);
     expect(find.text('Go to Discover'), findsOneWidget);
     expect(states.user.onboardingStage, OnboardingStage.rating);
@@ -104,7 +104,7 @@ void main() {
 
       expect(find.text('Rate more'), findsOneWidget);
       expect(find.text('Movie continuous-a'), findsOneWidget);
-      expect(find.text('Taste profile ready'), findsNothing);
+      expect(find.text('Recommendations unlocked'), findsNothing);
       expect(find.text('MovieDNA is based on 50 ratings.'), findsOneWidget);
       expect(states.user.onboardingStage, OnboardingStage.completed);
 
@@ -171,7 +171,7 @@ void main() {
       await _pumpWizard(tester, states, mode: RatingFlowMode.continuous);
 
       expect(find.text('Movie ready-$count'), findsOneWidget);
-      expect(find.text('Taste profile ready'), findsNothing);
+      expect(find.text('Recommendations unlocked'), findsNothing);
       expect(states.user.onboardingStage, OnboardingStage.completed);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -198,7 +198,7 @@ void main() {
     expect(find.text('Popular Movies'), findsOneWidget);
     expect(find.text('Popular TV'), findsOneWidget);
     expect(find.text('Done for now'), findsOneWidget);
-    expect(find.text('Taste profile ready'), findsNothing);
+    expect(find.text('Recommendations unlocked'), findsNothing);
     expect(states.user.onboardingStage, OnboardingStage.completed);
     expect(tester.takeException(), isNull);
   });

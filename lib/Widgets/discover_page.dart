@@ -52,6 +52,8 @@ class DiscoverPageState extends State<DiscoverPage> {
   final serviceAgent = ServiceAgent();
   final _fallbackScrollController = ScrollController();
   Future<UserTasteProfile>? _profileFuture;
+  Timer? _profileRefreshTimer;
+  int _profileRefreshAttempts = 0;
   String? _profileUserId;
   int? _profileRatingsCount;
   int? _profileRatingStateVersion;
@@ -76,6 +78,7 @@ class DiscoverPageState extends State<DiscoverPage> {
 
   @override
   void dispose() {
+    _profileRefreshTimer?.cancel();
     _fallbackScrollController.dispose();
     super.dispose();
   }
@@ -136,7 +139,7 @@ class DiscoverPageState extends State<DiscoverPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (widget.isOffline) ...[
-              _buildOfflineBanner(),
+              _buildOfflineBanner(userState.hasExpiredSession),
               const SizedBox(height: 12),
             ],
             FutureBuilder<UserTasteProfile>(
@@ -252,8 +255,8 @@ class DiscoverPageState extends State<DiscoverPage> {
             ),
             if (watchlistMovies.isEmpty)
               _buildEmptyListCard(
-                'Your watchlist is ready',
-                'Add movies from Search or recommendations and they will appear here.',
+                'Your Watchlist is empty',
+                'Add movies from Search or recommendations, and they’ll appear here.',
                 Icons.bookmark_add_outlined,
               )
             else
@@ -313,17 +316,17 @@ class DiscoverPageState extends State<DiscoverPage> {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 5),
-          Text(
-            isReady
-                ? 'Start a deck, browse real picks, or revisit your saved movies.'
-                : 'Rate a few titles, then browse real picks while MovieDiary learns.',
-            style: const TextStyle(
-              color: Md3Colors.muted,
-              fontSize: 14,
-              height: 1.3,
+          if (!isReady) ...[
+            const SizedBox(height: 5),
+            const Text(
+              'Rate a few titles, then browse real picks while MovieDiary learns.',
+              style: TextStyle(
+                color: Md3Colors.muted,
+                fontSize: 14,
+                height: 1.3,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -347,29 +350,19 @@ class DiscoverPageState extends State<DiscoverPage> {
     final presentedInsights = profile == null
         ? const <MovieDnaInsight>[]
         : movieDnaPresentationInsights(profile.insights);
-    final fallbackLabels = profile == null
-        ? const <String>[]
-        : _cleanProfileLabels([
-            ...profile.tastePillars,
-            ...profile.favoriteThemes,
-            ...profile.favoriteGenres,
-          ]);
+    final fallbackLabels = profile?.tastePillars ?? const <String>[];
     final hasTraitPreview =
         presentedInsights.isNotEmpty || fallbackLabels.isNotEmpty;
-    final title = isReady
-        ? 'Your MovieDNA'
-        : hasProfileError
-        ? 'Taste profile unavailable'
-        : 'Build your taste profile';
+    const title = 'Your taste profile';
     final body = hasProfileError && isReady
         ? 'Based on $ratedCount rated ${ratedCount == 1 ? 'title' : 'titles'}. Connect to refresh your detailed taste signals.'
         : hasProfileError
         ? 'MovieDiary could not refresh your taste profile. Your saved ratings are still here.'
         : isReady
         ? _profileSummary(profile, ratedCount)
-        : 'Rate $remaining more ${remaining == 1 ? 'title' : 'titles'} to unlock sharper recommendations.';
+        : 'Rate $remaining more to unlock your Taste Profile';
     final ctaText = isReady
-        ? 'Get Recommendations'
+        ? 'Find movies for me'
         : hasStarterMovies
         ? 'Rate Movies'
         : listsRequested
@@ -378,7 +371,10 @@ class DiscoverPageState extends State<DiscoverPage> {
 
     return Md3Card(
       key: const Key('moviedna-card'),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+      padding: EdgeInsets.symmetric(
+        horizontal: isReady ? 16 : 18,
+        vertical: isReady ? 14 : 12,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -399,22 +395,38 @@ class DiscoverPageState extends State<DiscoverPage> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    color: Md3Colors.text,
-                    fontSize: 20,
-                    height: 25 / 20,
-                    fontWeight: FontWeight.w700,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      title,
+                      style: TextStyle(
+                        color: Md3Colors.text,
+                        fontSize: 19,
+                        height: 1.25,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (isReady)
+                      Text(
+                        profile?.isLocalEstimate == true
+                            ? 'On-device estimate · $ratedCount ratings'
+                            : profile?.aiGenerated == false
+                            ? 'Ratings summary · $ratedCount ratings'
+                            : '$ratedCount ${ratedCount == 1 ? 'rating' : 'ratings'}',
+                        style: const TextStyle(
+                          color: Md3Colors.muted,
+                          fontSize: 13,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              _buildRatedCountPill(
-                isReady ? '$ratedCount rated' : '$ratedCount/10',
-              ),
+              if (!isReady) _buildRatedCountPill('$ratedCount/10'),
+              if (hasDetails) _buildTasteDetailsButton(ratedCount),
             ],
           ),
-          if (!isReady || hasProfileError || !hasTraitPreview) ...[
+          if (!isReady || hasProfileError) ...[
             const SizedBox(height: 12),
             Text(
               body,
@@ -425,22 +437,35 @@ class DiscoverPageState extends State<DiscoverPage> {
               ),
             ),
           ],
-          if (isReady && profile != null && hasTraitPreview) ...[
-            const SizedBox(height: 16),
+          if (isReady && !hasProfileError) ...[
+            const SizedBox(height: 12),
+            Text(
+              body,
+              key: const Key('taste-profile-summary'),
+              style: const TextStyle(
+                color: Md3Colors.text,
+                fontSize: 15,
+                height: 1.35,
+              ),
+            ),
+          ],
+          if (isReady && profile != null && hasTraitPreview &&
+              profile.aiGenerated != false && !profile.isLocalEstimate) ...[
+            const SizedBox(height: 10),
             MovieDnaTraitPreview(
               insights: presentedInsights,
               fallbackLabels: fallbackLabels,
-              maxTraits: MediaQuery.sizeOf(context).width < 430 ? 2 : 3,
+              maxTraits: 3,
             ),
           ],
-          SizedBox(height: isReady ? 16 : 12),
+          const SizedBox(height: 12),
           if (isReady)
             _buildTasteProfileActionButton(
               text: _isRetryingLists ? 'Loading' : ctaText,
               icon: Icons.bolt_rounded,
               tonal: false,
               fillWidth: true,
-              height: 56,
+              height: 48,
               onPressed: _isRetryingLists
                   ? null
                   : () {
@@ -547,18 +572,6 @@ class DiscoverPageState extends State<DiscoverPage> {
               ),
             ),
           ],
-          if (isReady && !hasDetails) ...[
-            const SizedBox(height: 8),
-            Text(
-              _profileReadLabel(ratedCount),
-              style: const TextStyle(
-                color: Md3Colors.muted,
-                fontSize: 12,
-                height: 16 / 12,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ],
           if (isLoading && ratedCount >= 10) ...[
             const SizedBox(height: 10),
             const Row(
@@ -592,36 +605,24 @@ class DiscoverPageState extends State<DiscoverPage> {
               },
             ),
           ],
-          if (hasDetails) ...[
+          if (hasDetails && _isTasteProfileExpanded) ...[
             const SizedBox(height: 16),
             const Divider(height: 1, color: Md3Colors.border),
-            _buildTasteDetailsFooter(context, ratedCount),
-            if (_isTasteProfileExpanded)
-              profile.insights.isNotEmpty
-                  ? MovieDnaDetails(
-                      profile: profile,
-                      onRateMore: () => _openRatingFlow(context, isReady: true),
-                    )
-                  : _buildExpandedProfileDetails(profile),
+            const SizedBox(height: 12),
+            profile.insights.isNotEmpty
+                ? MovieDnaDetails(
+                    profile: profile,
+                    onRateMore: () => _openRatingFlow(context, isReady: true),
+                  )
+                : _buildExpandedProfileDetails(profile),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildTasteDetailsFooter(BuildContext context, int ratedCount) {
-    final readLabel = Text(
-      _profileReadLabel(ratedCount),
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
-        color: Md3Colors.muted,
-        fontSize: 12,
-        height: 16 / 12,
-        fontWeight: FontWeight.w800,
-      ),
-    );
-    final detailsButton = TextButton(
+  Widget _buildTasteDetailsButton(int ratedCount) {
+    return TextButton(
       style: TextButton.styleFrom(
         foregroundColor: Md3Colors.primary,
         minimumSize: const Size(44, 44),
@@ -645,31 +646,22 @@ class DiscoverPageState extends State<DiscoverPage> {
           );
         }
       },
-      child: Text(
-        _isTasteProfileExpanded ? 'Taste details  ▲' : 'Taste details  ▼',
-      ),
-    );
-    final scaledLabelSize = MediaQuery.textScalerOf(context).scale(13);
-
-    if (scaledLabelSize > 15) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 8),
-          readLabel,
-          Align(alignment: Alignment.centerRight, child: detailsButton),
-        ],
-      );
-    }
-
-    return SizedBox(
-      width: double.infinity,
-      height: 44,
-      child: Row(
-        children: [
-          Expanded(child: readLabel),
-          detailsButton,
-        ],
+      child: Semantics(
+        expanded: _isTasteProfileExpanded,
+        label: 'Taste details',
+        excludeSemantics: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Details'),
+            Icon(
+              _isTasteProfileExpanded
+                  ? Icons.expand_less_rounded
+                  : Icons.expand_more_rounded,
+              size: 20,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -963,10 +955,6 @@ class DiscoverPageState extends State<DiscoverPage> {
     );
   }
 
-  String _profileReadLabel(int ratedCount) {
-    return '${movieDnaProfileReadLabel(ratedCount)} · $ratedCount ratings';
-  }
-
   String _ratingsBasis(UserTasteProfile profile) {
     final parts = <String>[];
     if (profile.movieRatingsCount > 0) {
@@ -983,15 +971,24 @@ class DiscoverPageState extends State<DiscoverPage> {
     final basis = parts.isEmpty
         ? '${profile.ratingsCount} rated ${profile.ratingsCount == 1 ? 'title' : 'titles'}'
         : parts.join(' and ');
-    return 'Based on $basis. More varied ratings make this read sharper.';
+    return 'Based on $basis.';
   }
 
   String _profileSummary(UserTasteProfile? profile, int ratedCount) {
     final providedSummary = profile?.summaryText == null
         ? ''
         : _cleanLocalTasteText(profile!.summaryText!);
-    if (providedSummary.isNotEmpty && providedSummary.length <= 140) {
-      return providedSummary;
+    if (providedSummary.isNotEmpty) {
+      final compactSummary = providedSummary.replaceFirst(
+        RegExp(
+          r',?\s*grounded in the patterns across your ratings\.?$',
+          caseSensitive: false,
+        ),
+        '.',
+      );
+      if (compactSummary.length <= 140) {
+        return compactSummary;
+      }
     }
 
     final genres = profile == null
@@ -1048,10 +1045,13 @@ class DiscoverPageState extends State<DiscoverPage> {
         : localOrCached;
   }
 
-  Widget _buildOfflineBanner() {
+  Widget _buildOfflineBanner(bool sessionExpired) {
+    final message = sessionExpired
+        ? 'Your guest session expired. Your saved movies are still here.'
+        : 'Library refresh failed. Your saved movies are still here.';
     return Semantics(
       liveRegion: true,
-      label: 'You are offline. Your saved movies are still here.',
+      label: message,
       child: Container(
         constraints: const BoxConstraints(minHeight: Md3Targets.primary),
         padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
@@ -1062,16 +1062,18 @@ class DiscoverPageState extends State<DiscoverPage> {
         ),
         child: Row(
           children: [
-            const Icon(
-              Icons.cloud_off_rounded,
+            Icon(
+              sessionExpired
+                  ? Icons.account_circle_outlined
+                  : Icons.sync_problem_rounded,
               size: 20,
               color: Md3Colors.warning,
             ),
             const SizedBox(width: 10),
-            const Expanded(
+            Expanded(
               child: Text(
-                "You're offline. Your saved movies are still here.",
-                style: TextStyle(
+                message,
+                style: const TextStyle(
                   color: Md3Colors.warning,
                   fontSize: 14,
                   height: 1.3,
@@ -1083,7 +1085,9 @@ class DiscoverPageState extends State<DiscoverPage> {
               width: Md3Targets.minimum,
               height: Md3Targets.minimum,
               child: IconButton(
-                tooltip: 'Retry connection',
+                tooltip: sessionExpired
+                    ? 'Recover guest session'
+                    : 'Retry connection',
                 onPressed: widget.isRefreshing || widget.onRetry == null
                     ? null
                     : widget.onRetry,
@@ -1127,6 +1131,10 @@ class DiscoverPageState extends State<DiscoverPage> {
         _profileUserId != userId ||
         _profileRatingsCount != ratingsCount ||
         _profileRatingStateVersion != ratingStateVersion) {
+      if (_profileUserId != userId ||
+          _profileRatingStateVersion != ratingStateVersion) {
+        _profileRefreshAttempts = 0;
+      }
       _profileUserId = userId;
       _profileRatingsCount = ratingsCount;
       _profileRatingStateVersion = ratingStateVersion;
@@ -1144,6 +1152,19 @@ class DiscoverPageState extends State<DiscoverPage> {
       final profile = _cleanTasteProfileForDisplay(
         await serviceAgent.getUserTasteProfile(userId),
       );
+      if (ratedMovies.length >= 10 &&
+          (!profile.isGenerated || profile.refreshPending) &&
+          !widget.isOffline &&
+          _profileRefreshAttempts < 4) {
+        _profileRefreshTimer?.cancel();
+        _profileRefreshTimer = Timer(const Duration(seconds: 15), () {
+          if (!mounted || _profileUserId != userId) return;
+          _profileRefreshAttempts++;
+          setState(() => _profileFuture = null);
+        });
+      } else if (profile.isGenerated) {
+        _profileRefreshTimer?.cancel();
+      }
       if (_shouldUseLocalProfileFallback(profile, ratedMovies)) {
         return _buildLocalTasteProfile(ratedMovies, profile);
       }
@@ -1188,6 +1209,8 @@ class DiscoverPageState extends State<DiscoverPage> {
     return UserTasteProfile(
       isReady: profile.isReady,
       isGenerated: profile.isGenerated,
+      aiGenerated: profile.aiGenerated,
+      refreshPending: profile.refreshPending,
       ratingsCount: profile.ratingsCount,
       favoriteGenres: _cleanProfileLabels(profile.favoriteGenres),
       dislikedGenres: _cleanProfileLabels(profile.dislikedGenres),
@@ -1252,7 +1275,9 @@ class DiscoverPageState extends State<DiscoverPage> {
 
     return UserTasteProfile(
       isReady: true,
-      isGenerated: true,
+      isGenerated: false,
+      aiGenerated: false,
+      isLocalEstimate: true,
       ratingsCount: ratedMovies.length,
       favoriteGenres: favoriteGenres.isNotEmpty
           ? favoriteGenres
@@ -1272,8 +1297,7 @@ class DiscoverPageState extends State<DiscoverPage> {
           : _cleanMovieDnaInsights(apiProfile.insights),
       movieRatingsCount: movieRatingsCount,
       tvRatingsCount: tvRatingsCount,
-      profileConfidencePercent:
-          apiProfile?.profileConfidencePercent ?? _localConfidence(ratedMovies),
+      profileConfidencePercent: apiProfile?.profileConfidencePercent ?? 0,
       isStale: apiProfile?.isStale ?? false,
       summaryText: apiProfile?.summaryText?.trim().isNotEmpty == true
           ? _cleanLocalTasteText(apiProfile!.summaryText!)
@@ -1294,7 +1318,7 @@ class DiscoverPageState extends State<DiscoverPage> {
           final supportingTitles = insight.supportingTitles
               .map(_cleanLocalTasteText)
               .where((title) => title.isNotEmpty && title.length <= 80)
-              .take(3)
+              .take(insight.key.startsWith('story-') ? 5 : 3)
               .toList();
           return MovieDnaInsight(
             key: insight.key,
@@ -1304,7 +1328,9 @@ class DiscoverPageState extends State<DiscoverPage> {
             confidencePercent: insight.confidencePercent.clamp(0, 100),
             positiveEvidenceCount: insight.positiveEvidenceCount,
             counterEvidenceCount: insight.counterEvidenceCount,
-            supportingTitleIds: insight.supportingTitleIds.take(3).toList(),
+            supportingTitleIds: insight.supportingTitleIds
+                .take(insight.key.startsWith('story-') ? 5 : 3)
+                .toList(),
             supportingTitles: supportingTitles,
           );
         })
@@ -1409,19 +1435,7 @@ class DiscoverPageState extends State<DiscoverPage> {
         ? ', with ${preferredDecades.take(2).join(' and ')} titles rating well'
         : '';
 
-    return 'Your MovieDNA currently leans toward $genreText$decadeText.';
-  }
-
-  int _localConfidence(List<Movie> ratedMovies) {
-    if (ratedMovies.length >= 25) {
-      return 88;
-    }
-
-    if (ratedMovies.length >= 15) {
-      return 76;
-    }
-
-    return 64;
+    return 'Your ratings currently lean toward $genreText$decadeText.';
   }
 
   String _cleanLocalTasteText(String value) {
@@ -1458,6 +1472,14 @@ class DiscoverPageState extends State<DiscoverPage> {
     }
 
     return cleaned
+        .replaceAll(
+          RegExp(r'\bYour MovieDNA\b', caseSensitive: false),
+          'Your taste profile',
+        )
+        .replaceAll(
+          RegExp(r'\bYour Movie Taste\b', caseSensitive: false),
+          'Your taste profile',
+        )
         .replaceAll(RegExp('comfort zone', caseSensitive: false), 'favorites')
         .trim();
   }
@@ -1656,9 +1678,10 @@ class DiscoverPageState extends State<DiscoverPage> {
         throw const FormatException('Starter movie list response was invalid.');
       }
 
-      final moviesLists = decodedBody.map((model) {
-        return MoviesList.fromJson(json.decode(model));
-      }).toList();
+      final moviesLists = MoviesList.parseList(
+        decodedBody,
+        source: 'Discover starter lists',
+      );
 
       if (userState.isIncognitoMode) {
         await moviesState.setInitialMoviesListsIncognito(moviesLists);

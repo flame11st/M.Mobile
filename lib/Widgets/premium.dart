@@ -23,19 +23,26 @@ class PremiumStoreProduct {
   });
 }
 
-enum PremiumPurchaseStatus {
-  pending,
-  purchased,
-  restored,
-  cancelled,
-  error,
-}
+enum PremiumPurchaseStatus { pending, purchased, restored, cancelled, error }
 
 class PremiumPurchaseUpdate {
   final PremiumPurchaseStatus status;
   final String? message;
+  final String? platform;
+  final String? productId;
+  final String? verificationData;
+  final String? purchaseId;
+  final Future<void> Function()? complete;
 
-  const PremiumPurchaseUpdate(this.status, {this.message});
+  const PremiumPurchaseUpdate(
+    this.status, {
+    this.message,
+    this.platform,
+    this.productId,
+    this.verificationData,
+    this.purchaseId,
+    this.complete,
+  });
 }
 
 abstract interface class PremiumStore {
@@ -45,16 +52,19 @@ abstract interface class PremiumStore {
 
   Future<PremiumStoreProduct?> loadPremiumProduct();
 
-  Future<bool> purchase(PremiumStoreProduct product);
+  Future<bool> purchase(
+    PremiumStoreProduct product, {
+    String? applicationUserName,
+  });
 
-  Future<void> restorePurchases();
+  Future<void> restorePurchases({String? applicationUserName});
 }
 
 class InAppPurchasePremiumStore implements PremiumStore {
   final InAppPurchase _purchase;
 
   InAppPurchasePremiumStore({InAppPurchase? purchase})
-      : _purchase = purchase ?? InAppPurchase.instance;
+    : _purchase = purchase ?? InAppPurchase.instance;
 
   @override
   Stream<PremiumPurchaseUpdate> get purchaseUpdates =>
@@ -66,21 +76,37 @@ class InAppPurchasePremiumStore implements PremiumStore {
 
           yield switch (purchase.status) {
             PurchaseStatus.pending => const PremiumPurchaseUpdate(
-                PremiumPurchaseStatus.pending,
-              ),
-            PurchaseStatus.purchased => const PremiumPurchaseUpdate(
-                PremiumPurchaseStatus.purchased,
-              ),
-            PurchaseStatus.restored => const PremiumPurchaseUpdate(
-                PremiumPurchaseStatus.restored,
-              ),
+              PremiumPurchaseStatus.pending,
+            ),
+            PurchaseStatus.purchased => PremiumPurchaseUpdate(
+              PremiumPurchaseStatus.purchased,
+              platform: purchase.verificationData.source,
+              productId: purchase.productID,
+              verificationData:
+                  purchase.verificationData.serverVerificationData,
+              purchaseId: purchase.purchaseID,
+              complete: purchase.pendingCompletePurchase
+                  ? () => _purchase.completePurchase(purchase)
+                  : null,
+            ),
+            PurchaseStatus.restored => PremiumPurchaseUpdate(
+              PremiumPurchaseStatus.restored,
+              platform: purchase.verificationData.source,
+              productId: purchase.productID,
+              verificationData:
+                  purchase.verificationData.serverVerificationData,
+              purchaseId: purchase.purchaseID,
+              complete: purchase.pendingCompletePurchase
+                  ? () => _purchase.completePurchase(purchase)
+                  : null,
+            ),
             PurchaseStatus.canceled => const PremiumPurchaseUpdate(
-                PremiumPurchaseStatus.cancelled,
-              ),
+              PremiumPurchaseStatus.cancelled,
+            ),
             PurchaseStatus.error => PremiumPurchaseUpdate(
-                PremiumPurchaseStatus.error,
-                message: purchase.error?.message,
-              ),
+              PremiumPurchaseStatus.error,
+              message: purchase.error?.message,
+            ),
           };
         }
       });
@@ -90,9 +116,9 @@ class InAppPurchasePremiumStore implements PremiumStore {
 
   @override
   Future<PremiumStoreProduct?> loadPremiumProduct() async {
-    final response = await _purchase.queryProductDetails(
-      const {_premiumProductId},
-    );
+    final response = await _purchase.queryProductDetails(const {
+      _premiumProductId,
+    });
     if (response.error != null) {
       throw StateError(response.error!.message);
     }
@@ -113,18 +139,25 @@ class InAppPurchasePremiumStore implements PremiumStore {
   }
 
   @override
-  Future<bool> purchase(PremiumStoreProduct product) {
+  Future<bool> purchase(
+    PremiumStoreProduct product, {
+    String? applicationUserName,
+  }) {
     final details = product.platformProduct;
     if (details is! ProductDetails) {
       throw StateError('The app store product could not be opened.');
     }
     return _purchase.buyNonConsumable(
-      purchaseParam: PurchaseParam(productDetails: details),
+      purchaseParam: PurchaseParam(
+        productDetails: details,
+        applicationUserName: applicationUserName,
+      ),
     );
   }
 
   @override
-  Future<void> restorePurchases() => _purchase.restorePurchases();
+  Future<void> restorePurchases({String? applicationUserName}) =>
+      _purchase.restorePurchases(applicationUserName: applicationUserName);
 }
 
 class Premium extends StatefulWidget {
@@ -150,12 +183,12 @@ class _PremiumState extends State<Premium> {
   @override
   void initState() {
     super.initState();
-    unawaited(ProductAnalytics.instance.track(
-      ProductAnalyticsEventName.premiumViewed,
-      parameters: const {
-        ProductAnalyticsParameter.sourceSurface: 'premium',
-      },
-    ));
+    unawaited(
+      ProductAnalytics.instance.track(
+        ProductAnalyticsEventName.premiumViewed,
+        parameters: const {ProductAnalyticsParameter.sourceSurface: 'premium'},
+      ),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
@@ -164,16 +197,20 @@ class _PremiumState extends State<Premium> {
       if (userState.isPremium == true) {
         return;
       }
-      unawaited(userState.monetization.recordMonetizationInteraction(
-        MonetizationInteraction.premiumPrompt,
-      ));
-      unawaited(ProductAnalytics.instance.track(
-        ProductAnalyticsEventName.premiumOfferShown,
-        parameters: const {
-          ProductAnalyticsParameter.isPremium: false,
-          ProductAnalyticsParameter.sourceSurface: 'premium',
-        },
-      ));
+      unawaited(
+        userState.monetization.recordMonetizationInteraction(
+          MonetizationInteraction.premiumPrompt,
+        ),
+      );
+      unawaited(
+        ProductAnalytics.instance.track(
+          ProductAnalyticsEventName.premiumOfferShown,
+          parameters: const {
+            ProductAnalyticsParameter.isPremium: false,
+            ProductAnalyticsParameter.sourceSurface: 'premium',
+          },
+        ),
+      );
     });
     _store = widget.store ?? InAppPurchasePremiumStore();
     _purchaseSubscription = _store.purchaseUpdates.listen(
@@ -261,18 +298,51 @@ class _PremiumState extends State<Premium> {
 
     if (update.status == PremiumPurchaseStatus.purchased ||
         update.status == PremiumPurchaseStatus.restored) {
-      unawaited(
-        Provider.of<UserState>(context, listen: false)
-            .activateLifetimePremiumFromStore(),
-      );
+      setState(() => _purchaseRequestPending = true);
+      unawaited(_verifyPurchase(update));
     } else if (update.status == PremiumPurchaseStatus.error ||
         update.status == PremiumPurchaseStatus.cancelled) {
-      unawaited(_trackPurchaseFailure(
-        update.status == PremiumPurchaseStatus.cancelled
-            ? 'cancelled'
-            : 'provider_error',
-        stage: 'provider_callback',
-      ));
+      unawaited(
+        _trackPurchaseFailure(
+          update.status == PremiumPurchaseStatus.cancelled
+              ? 'cancelled'
+              : 'provider_error',
+          stage: 'provider_callback',
+        ),
+      );
+    }
+  }
+
+  Future<void> _verifyPurchase(PremiumPurchaseUpdate update) async {
+    final userState = Provider.of<UserState>(context, listen: false);
+    final verified = await userState.activateLifetimePremiumFromStore(
+      platform: update.platform ?? '',
+      productId: update.productId ?? '',
+      verificationData: update.verificationData ?? '',
+      purchaseId: update.purchaseId,
+    );
+    if (verified) {
+      await update.complete?.call();
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _purchaseRequestPending = false;
+      if (!verified) {
+        _lastPurchaseUpdate = const PremiumPurchaseUpdate(
+          PremiumPurchaseStatus.error,
+          message: 'Your purchase could not be verified yet.',
+        );
+      }
+    });
+    if (!verified) {
+      unawaited(
+        _trackPurchaseFailure(
+          'server_verification_failed',
+          stage: 'server_verification',
+        ),
+      );
     }
   }
 
@@ -292,29 +362,36 @@ class _PremiumState extends State<Premium> {
     });
 
     try {
-      final started = await _store.purchase(product);
+      final userId = Provider.of<UserState>(context, listen: false).userId;
+      final started = await _store.purchase(
+        product,
+        applicationUserName: userId,
+      );
       if (started) {
-        unawaited(ProductAnalytics.instance.track(
-          ProductAnalyticsEventName.premiumStarted,
-          parameters: const {
-            ProductAnalyticsParameter.sourceSurface: 'premium',
-            ProductAnalyticsParameter.premiumState: 'not_owned',
-          },
-        ));
-        unawaited(ProductAnalytics.instance.track(
-          ProductAnalyticsEventName.premiumPurchaseStarted,
-          parameters: const {
-            ProductAnalyticsParameter.isPremium: false,
-            ProductAnalyticsParameter.sourceSurface: 'premium',
-          },
-          transitionId: _purchaseAttemptId,
-        ));
+        unawaited(
+          ProductAnalytics.instance.track(
+            ProductAnalyticsEventName.premiumStarted,
+            parameters: const {
+              ProductAnalyticsParameter.sourceSurface: 'premium',
+              ProductAnalyticsParameter.premiumState: 'not_owned',
+            },
+          ),
+        );
+        unawaited(
+          ProductAnalytics.instance.track(
+            ProductAnalyticsEventName.premiumPurchaseStarted,
+            parameters: const {
+              ProductAnalyticsParameter.isPremium: false,
+              ProductAnalyticsParameter.sourceSurface: 'premium',
+            },
+            transitionId: _purchaseAttemptId,
+          ),
+        );
       }
       if (!started && mounted) {
-        unawaited(_trackPurchaseFailure(
-          'request_not_started',
-          stage: 'store_request',
-        ));
+        unawaited(
+          _trackPurchaseFailure('request_not_started', stage: 'store_request'),
+        );
         setState(() {
           _purchaseRequestPending = false;
           _lastPurchaseUpdate = const PremiumPurchaseUpdate(
@@ -323,10 +400,7 @@ class _PremiumState extends State<Premium> {
         });
       }
     } catch (error) {
-      unawaited(_trackPurchaseFailure(
-        'exception',
-        stage: 'store_request',
-      ));
+      unawaited(_trackPurchaseFailure('exception', stage: 'store_request'));
       if (!mounted) {
         return;
       }
@@ -371,7 +445,8 @@ class _PremiumState extends State<Premium> {
     });
 
     try {
-      await _store.restorePurchases();
+      final userId = Provider.of<UserState>(context, listen: false).userId;
+      await _store.restorePurchases(applicationUserName: userId);
       if (!mounted) {
         return;
       }
@@ -407,9 +482,7 @@ class _PremiumState extends State<Premium> {
     return Scaffold(
       key: globalKey,
       backgroundColor: Md3Colors.background,
-      appBar: AppBar(
-        title: const Text('Premium'),
-      ),
+      appBar: AppBar(title: const Text('Premium')),
       body: SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -437,7 +510,8 @@ class _PremiumState extends State<Premium> {
 
   Widget _buildStoreCard(bool isOwned) {
     final status = _storeCardStatus(isOwned);
-    final canRestore = !isOwned &&
+    final canRestore =
+        !isOwned &&
         !_catalogLoading &&
         !_storeUnavailable &&
         !_purchaseRequestPending &&
@@ -593,14 +667,15 @@ class _PremiumState extends State<Premium> {
 
   Widget _buildPrimaryChrome() {
     final product = _product;
-    final canPurchase = !_catalogLoading &&
+    final canPurchase =
+        !_catalogLoading &&
         !_storeUnavailable &&
         !_purchaseRequestPending &&
         product != null;
     final label = switch ((
       _catalogLoading,
       _storeUnavailable || product == null,
-      _purchaseRequestPending
+      _purchaseRequestPending,
     )) {
       (true, _, _) => 'Checking store…',
       (_, true, _) => 'Try again',
@@ -610,8 +685,8 @@ class _PremiumState extends State<Premium> {
     final action = _storeUnavailable || (!_catalogLoading && product == null)
         ? _loadCatalog
         : canPurchase
-            ? _purchasePremium
-            : null;
+        ? _purchasePremium
+        : null;
 
     return SafeArea(
       top: false,
@@ -682,8 +757,8 @@ class _PremiumHeroCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             isOwned
-                ? 'Thank you for supporting MovieDiary. Your supported Premium benefits are active.'
-                : 'Remove ads and support the team behind MovieDiary with one clear purchase.',
+                ? 'Thank you for supporting MovieDiary.'
+                : 'One-time purchase. No subscription.',
             style: const TextStyle(
               color: Md3Colors.muted,
               fontSize: 16,

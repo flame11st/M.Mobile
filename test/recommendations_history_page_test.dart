@@ -50,7 +50,7 @@ void main() {
         find.byKey(const ValueKey('history-batch-batch-new')), findsOneWidget);
     expect(
         find.byKey(const ValueKey('history-batch-batch-old')), findsOneWidget);
-    expect(find.text('Aug 14, 2026'), findsOneWidget);
+    expect(find.textContaining('Aug 14, 2026 · '), findsOneWidget);
     expect(find.text('Adventurous'), findsOneWidget);
     expect(find.text('10 picks'), findsNWidgets(2));
     expect(find.text('Dune'), findsNothing);
@@ -70,7 +70,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining('Rated Liked', findRichText: true),
+      find.textContaining('Liked', findRichText: true),
       findsOneWidget,
     );
     expect(find.text('Why this pick'), findsNWidgets(2));
@@ -191,8 +191,9 @@ void main() {
           textScale: configuration.textScale,
         );
 
-        const rootLabel =
-            'Aug 14, 2026, Movies, Adventurous, 10 picks. Open deck.';
+        final rootLabel = RegExp(
+          r'^Aug 14, 2026 · \d{1,2}:\d\d [AP]M, Movies, Adventurous, 10 picks\. Open deck\.$',
+        );
         final rootControl = find.semantics.byLabel(rootLabel);
         expect(rootControl, findsOne);
         final rootData = rootControl.evaluate().single.getSemanticsData();

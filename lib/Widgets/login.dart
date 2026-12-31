@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:fluttericon/entypo_icons.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:mmobile/Objects/movies_list.dart';
 import 'package:mmobile/Services/product_analytics.dart';
 import 'package:mmobile/Variables/validators.dart';
@@ -173,7 +172,6 @@ class LoginState extends State<Login> {
     }
 
     var name = '';
-    var email = '';
 
     if (credential.givenName != null) {
       name += credential.givenName!;
@@ -183,15 +181,17 @@ class LoginState extends State<Login> {
       name += ' ${credential.familyName}';
     }
 
-    if (credential.email != null) {
-      email = credential.email!;
-    }
-
     loaderState.setIsLoaderVisible(true);
 
+    final identityToken = credential.identityToken;
+    if (identityToken == null || identityToken.isEmpty) {
+      loaderState.setIsLoaderVisible(false);
+      MSnackBar.showSnackBar('Apple sign in failed', false);
+      return;
+    }
+
     var response = await serviceAgent.appleLogin(
-      credential.userIdentifier!,
-      email,
+      identityToken,
       name,
       incognitoUserId: _currentIncognitoUserId(),
     );
@@ -423,16 +423,10 @@ class LoginState extends State<Login> {
     }
 
     if (decodedMoviesLists.isNotEmpty) {
-      final moviesLists = <MoviesList>[];
-      for (final model in decodedMoviesLists) {
-        try {
-          final list = model is String ? json.decode(model) : model;
-          moviesLists.add(MoviesList.fromJson(list));
-        } on Object {
-          continue;
-        }
-      }
-
+      final moviesLists = MoviesList.parseList(
+        decodedMoviesLists,
+        source: 'Login bootstrap',
+      );
       moviesState.setInitialMoviesListsIncognito(moviesLists);
     }
   }
@@ -537,7 +531,7 @@ class LoginState extends State<Login> {
           foregroundColor: Md3Colors.muted,
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
         ),
-        child: const Text('Continue without account'),
+        child: const Text('Continue as guest'),
       ),
     );
 
@@ -602,31 +596,14 @@ class LoginState extends State<Login> {
                           : null,
                     ),
                     Expanded(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Image(
-                            image: const AssetImage(
-                              "Assets/mdIcon_V_with_effect.png",
-                            ),
-                            width: isKeyboardVisible ? 40 : 48,
-                            height: isKeyboardVisible ? 40 : 48,
+                      child: Center(
+                        child: Image(
+                          image: const AssetImage(
+                            'Assets/mdIcon_V_with_effect.png',
                           ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              'MovieDiary',
-                              overflow: TextOverflow.fade,
-                              softWrap: false,
-                              style: GoogleFonts.parisienne(
-                                textStyle: TextStyle(
-                                  fontSize: isKeyboardVisible ? 27 : 32,
-                                  color: Md3Colors.primary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+                          width: isKeyboardVisible ? 40 : 48,
+                          height: isKeyboardVisible ? 40 : 48,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 44, height: 44),

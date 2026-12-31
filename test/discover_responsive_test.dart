@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mmobile/Enums/movie_rate.dart';
@@ -83,6 +84,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.byType(MoviesListPage), findsOneWidget);
           expect(find.text('Popular Movies (TMDb)'), findsOneWidget);
+          expect(find.text('IMDb 8.0'), findsOneWidget);
           expect(find.byTooltip('Back to Discover'), findsOneWidget);
           await tester.tap(find.byTooltip('Back to Discover'));
           await tester.pumpAndSettle();
@@ -128,6 +130,217 @@ void main() {
     );
   });
 
+  testWidgets('Discover uses the approved taste and empty Watchlist copy', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    for (final textScale in const [1.0, 1.2]) {
+      FlutterSecureStorage.setMockInitialValues({});
+      const storage = FlutterSecureStorage();
+      final userState = UserState(storage: storage);
+      await userState.initialization;
+      final moviesState = MoviesState(storage: storage);
+      await moviesState.cacheInitialization;
+
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      await _pumpDiscover(
+        tester,
+        userState,
+        moviesState,
+        textScale: textScale,
+        viewportSize: const Size(390, 844),
+        onOpenLists: () {},
+      );
+
+      expect(find.text('Your taste profile'), findsOneWidget);
+      expect(find.text('Your Watchlist is empty'), findsOneWidget);
+      expect(
+        find.text(
+          'Add movies from Search or recommendations, and they’ll appear here.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Your MovieDNA'), findsNothing);
+      expect(find.text('Your Movie Taste'), findsNothing);
+      expect(find.text('Your watchlist is ready'), findsNothing);
+
+      await tester.ensureVisible(find.text('Your Watchlist is empty'));
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: 'textScale: $textScale');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      moviesState.dispose();
+    }
+  });
+
+  testWidgets('Discover translates legacy MovieDNA profile summaries', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const storage = FlutterSecureStorage();
+    final userState = UserState(storage: storage);
+    await userState.initialization;
+    final moviesState = MoviesState(storage: storage);
+    await moviesState.cacheInitialization;
+    moviesState.setInitialUserMovies([
+      for (var index = 0; index < 10; index++) _ratedMovie(index),
+    ]);
+    addTearDown(moviesState.dispose);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await _pumpDiscover(
+      tester,
+      userState,
+      moviesState,
+      textScale: 1.2,
+      viewportSize: const Size(390, 844),
+      onOpenLists: () {},
+      tasteProfileOverride: Future.value(
+        const UserTasteProfile(
+          isReady: true,
+          isGenerated: true,
+          ratingsCount: 10,
+          summaryText: 'Your MovieDNA blends thrillers and mysteries.',
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.text('Your taste profile blends thrillers and mysteries.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Your MovieDNA'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Discover leads with Luna summary and distinguishes fallback', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    FlutterSecureStorage.setMockInitialValues({});
+    const storage = FlutterSecureStorage();
+    final userState = UserState(storage: storage);
+    await userState.initialization;
+    final moviesState = MoviesState(storage: storage);
+    await moviesState.cacheInitialization;
+    moviesState.setInitialUserMovies([
+      for (var index = 0; index < 16; index++) _ratedMovie(index),
+    ]);
+    const size = Size(390, 844);
+    await tester.binding.setSurfaceSize(size);
+    for (final generated in [true, false]) {
+      final profile = UserTasteProfile.fromJson({
+        'isReady': true,
+        'isGenerated': true,
+        'ratingsCount': 16,
+        'aiGenerated': generated,
+        'summaryText':
+            'Films work best when warmth, humor, and capable people turn a rough patch into an inviting, satisfying journey.',
+        'tastePillars': [
+          'Unlikely teams click',
+          'Warm-hearted reinvention',
+          'Third pattern',
+        ],
+      });
+      await _pumpDiscover(
+        tester,
+        userState,
+        moviesState,
+        textScale: 1.2,
+        viewportSize: size,
+        onOpenLists: () {},
+        tasteProfileOverride: Future.value(profile),
+      );
+      await tester.pump();
+      final summary = find.byKey(const Key('taste-profile-summary'));
+      expect(tester.renderObject<RenderParagraph>(summary).didExceedMaxLines, isFalse);
+      if (generated) {
+        final badge = find.text('Unlikely teams click');
+        expect(tester.getBottomLeft(summary).dy, lessThan(tester.getTopLeft(badge).dy));
+        expect(find.text('Warm-hearted reinvention'), findsOneWidget);
+        expect(find.text('Third pattern'), findsOneWidget);
+      } else {
+        expect(find.text('Ratings summary · 16 ratings'), findsOneWidget);
+        expect(find.text('Unlikely teams click'), findsNothing);
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('Discover keeps generated taste summaries complete on card', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    const scenarios = [
+      (size: Size(390, 844), textScale: 1.0),
+      (size: Size(390, 844), textScale: 1.2),
+      (size: Size(430, 930), textScale: 1.2),
+    ];
+
+    for (final scenario in scenarios) {
+      FlutterSecureStorage.setMockInitialValues({});
+      const storage = FlutterSecureStorage();
+      final userState = UserState(storage: storage);
+      await userState.initialization;
+      final moviesState = MoviesState(storage: storage);
+      await moviesState.cacheInitialization;
+      moviesState.setInitialUserMovies([
+        for (var index = 0; index < 28; index++) _ratedMovie(index),
+      ]);
+
+      await tester.binding.setSurfaceSize(scenario.size);
+      await _pumpDiscover(
+        tester,
+        userState,
+        moviesState,
+        textScale: scenario.textScale,
+        viewportSize: scenario.size,
+        onOpenLists: () {},
+        tasteProfileOverride: Future.value(
+          const UserTasteProfile(
+            isReady: true,
+            isGenerated: true,
+            ratingsCount: 28,
+            summaryText:
+                'Your taste profile blends Mystery solver, Classic-era explorer, and Thriller favorite, grounded in the patterns across your ratings.',
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final summaryFinder = find.byKey(const Key('taste-profile-summary'));
+      expect(summaryFinder, findsOneWidget);
+      expect(
+        find.text(
+          'Your taste profile blends Mystery solver, Classic-era explorer, and Thriller favorite.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('grounded in the patterns'), findsNothing);
+      final summaryParagraph = tester.renderObject<RenderParagraph>(
+        summaryFinder,
+      );
+      expect(
+        summaryParagraph.didExceedMaxLines,
+        isFalse,
+        reason:
+            '${scenario.size.width}x${scenario.size.height} at ${scenario.textScale}x visually truncated the summary',
+      );
+      expect(
+        tester.getSize(find.byKey(const Key('moviedna-card'))).height,
+        lessThan(600),
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      moviesState.dispose();
+    }
+  });
+
   testWidgets('ready taste state keeps the same large-text header geometry', (
     tester,
   ) async {
@@ -154,7 +367,7 @@ void main() {
     );
 
     expect(find.text('Discover'), findsOneWidget);
-    expect(find.text('Your MovieDNA'), findsOneWidget);
+    expect(find.text('Your taste profile'), findsOneWidget);
     final titleFinder = find.byKey(
       const ValueKey('discover-section-title-Popular Movies'),
     );
@@ -203,20 +416,17 @@ void main() {
         onOpenLists: () {},
       );
 
-      final profileTitles = [
-        ...find.text('Build your taste profile').evaluate(),
-        ...find.text('Your MovieDNA').evaluate(),
-      ];
+      final profileTitles = find.text('Your taste profile').evaluate();
       expect(profileTitles, hasLength(1));
       expect(find.text('Taste profile ready'), findsNothing);
 
       if (scenario.count < 10) {
         expect(find.text('${scenario.count}/10'), findsOneWidget);
         expect(find.text('Rate Movies'), findsOneWidget);
-        expect(find.text('Get Recommendations'), findsNothing);
+        expect(find.text('Find movies for me'), findsNothing);
       } else {
-        expect(find.text('${scenario.count} rated'), findsOneWidget);
-        expect(find.text('Get Recommendations'), findsOneWidget);
+        expect(find.text('${scenario.count} ratings'), findsOneWidget);
+        expect(find.text('Find movies for me'), findsOneWidget);
         expect(find.text('Rate Movies'), findsNothing);
       }
 
@@ -292,8 +502,8 @@ void main() {
       tasteProfileOverride: Future.value(_richMovieDnaProfile),
     );
     await tester.pump();
-    await tester.ensureVisible(find.textContaining('Taste details'));
-    await tester.tap(find.textContaining('Taste details'));
+    await tester.ensureVisible(find.text('Details'));
+    await tester.tap(find.text('Details'));
     await tester.pump();
     await tester.ensureVisible(find.text('Rate more'));
     await tester.tap(find.text('Rate more'));
@@ -372,30 +582,30 @@ void main() {
 
         final card = find.byKey(const Key('moviedna-card'));
         expect(card, findsOneWidget);
-        expect(find.text('Your MovieDNA'), findsOneWidget);
-        expect(find.text('250 rated'), findsOneWidget);
-        expect(find.textContaining('Your MovieDNA blends'), findsNothing);
+        expect(find.text('Your taste profile'), findsOneWidget);
+        expect(find.text('250 ratings'), findsOneWidget);
+        expect(find.textContaining('You favor horror'), findsOneWidget);
         expect(find.text('Horror regular'), findsOneWidget);
         expect(find.text('Comedy favorite'), findsOneWidget);
-        if (scenario.size.width >= 430) {
-          expect(find.text('Global cinema explorer'), findsOneWidget);
-        } else {
-          expect(find.text('Global cinema explorer'), findsNothing);
-        }
+        expect(find.text('Global cinema explorer'), findsOneWidget);
         expect(find.text('Cross-format regular'), findsNothing);
-        expect(find.text('Very strong read · 250 ratings'), findsOneWidget);
+        expect(
+          find.text('Well-defined profile · Keeps learning as you rate more'),
+          findsNothing,
+        );
 
         final primaryAction = find.ancestor(
-          of: find.text('Get Recommendations'),
+          of: find.text('Find movies for me'),
           matching: find.byType(FilledButton),
         );
-        expect(tester.getSize(primaryAction).height, 56);
-        if (scenario.textScale == 1.0) {
-          expect(tester.getSize(card).height, 334);
-        }
-        await tester.ensureVisible(find.textContaining('Taste details'));
+        expect(tester.getSize(primaryAction).height, 48);
+        expect(
+          tester.getSize(card).height,
+          lessThan(scenario.textScale == 1.0 ? 450 : 600),
+        );
+        await tester.ensureVisible(find.text('Details'));
         await tester.pump();
-        await tester.tap(find.textContaining('Taste details'));
+        await tester.tap(find.text('Details'));
         await tester.pump();
         expect(find.text('What your ratings reveal'), findsOneWidget);
         expect(
@@ -517,8 +727,7 @@ const _richMovieDnaProfile = UserTasteProfile(
   tvRatingsCount: 70,
   profileConfidencePercent: 94,
   recommendationAdvice: ['Try one mystery outside your usual decade.'],
-  summaryText:
-      'Your MovieDNA blends generic copy that the compact card should not repeat.',
+  summaryText: 'You favor horror and comedy, with global stories in the mix.',
   insights: [
     MovieDnaInsight(
       key: 'cross-format',

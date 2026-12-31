@@ -40,8 +40,47 @@ void main() {
     );
     expect(
       tester.getSemantics(preview).label,
-      'Top MovieDNA traits: Superhero fan, Era-hopping explorer, Sci-fi worldbuilder',
+      'Top Taste Profile traits: Superhero fan, Era-hopping explorer, Sci-fi worldbuilder',
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Expanded story evidence wraps all five titles', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(393, 851));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const titles = [
+      'Harry Potter and the Deathly Hallows: Part 1',
+      'Squid Game',
+      'Bad Times at the El Royale',
+      'Dark',
+      'Aliens',
+    ];
+    await _pumpMovieDna(
+      tester,
+      textScale: 1.3,
+      profile: const UserTasteProfile(
+        isReady: true,
+        isGenerated: true,
+        ratingsCount: 227,
+        insights: [
+          MovieDnaInsight(
+            key: 'story-alliances',
+            label: 'Pressure-cooker alliances',
+            description: 'You enjoy high-stakes setups with shifting loyalties.',
+            category: 'story_theme',
+            confidencePercent: 91,
+            positiveEvidenceCount: 5,
+            counterEvidenceCount: 0,
+            supportingTitles: titles,
+          ),
+        ],
+      ),
+    );
+
+    expect(find.text('Based on 5 likes'), findsOneWidget);
+    final evidence = tester.widget<Text>(find.text(titles.join(', ')));
+    expect(evidence.maxLines, isNull);
+    expect(evidence.overflow, isNot(TextOverflow.ellipsis));
     expect(tester.takeException(), isNull);
   });
 
@@ -55,14 +94,14 @@ void main() {
 
     expect(find.byKey(const Key('moviedna-details')), findsOneWidget);
     expect(find.text('What your ratings reveal'), findsOneWidget);
-    expect(find.textContaining('Very strong read · 28 likes · 3 dislikes'),
-        findsOneWidget);
+    expect(
+      find.textContaining('Very strong read · 28 likes · 3 dislikes'),
+      findsOneWidget,
+    );
     expect(find.textContaining('%'), findsNothing);
     final firstInsightSemantics = tester
         .getSemantics(
-          find.byKey(
-            const ValueKey('moviedna-insight-superhero-stories'),
-          ),
+          find.byKey(const ValueKey('moviedna-insight-superhero-stories')),
         )
         .label;
     expect(firstInsightSemantics, isNot(contains('%')));
@@ -78,11 +117,13 @@ void main() {
     await tester.ensureVisible(rateMore);
     await tester.pump();
     expect(
-        tester
-            .getSize(
-                find.ancestor(of: rateMore, matching: find.byType(TextButton)))
-            .height,
-        greaterThanOrEqualTo(44));
+      tester
+          .getSize(
+            find.ancestor(of: rateMore, matching: find.byType(TextButton)),
+          )
+          .height,
+      greaterThanOrEqualTo(44),
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -91,18 +132,12 @@ void main() {
   ) async {
     for (final testCase in const [(10, 3), (50, 4), (150, 5)]) {
       final profile = _profileWithRatings(testCase.$1);
-      await _pumpMovieDna(
-        tester,
-        textScale: 1,
-        profile: profile,
-      );
+      await _pumpMovieDna(tester, textScale: 1, profile: profile);
 
       final presented = movieDnaPresentationInsights(profile.insights);
       for (var index = 0; index < presented.length; index++) {
         expect(
-          find.byKey(
-            ValueKey('moviedna-insight-${presented[index].key}'),
-          ),
+          find.byKey(ValueKey('moviedna-insight-${presented[index].key}')),
           index < testCase.$2 ? findsOneWidget : findsNothing,
         );
       }
@@ -123,44 +158,48 @@ void main() {
     }
   });
 
-  test('specific traits precede generic traits and global signals deduplicate',
-      () {
-    final insights = movieDnaPresentationInsights([
-      _profile.insights[1],
-      const MovieDnaInsight(
-        key: 'international-language',
-        label: 'International language explorer',
-        description: 'International language stories often land well.',
-        category: 'era_international',
-        confidencePercent: 90,
-        positiveEvidenceCount: 30,
-        counterEvidenceCount: 0,
-      ),
-      const MovieDnaInsight(
-        key: 'global-cinema',
-        label: 'Global cinema explorer',
-        description: 'Global cinema often lands well.',
-        category: 'era_international',
-        confidencePercent: 94,
-        positiveEvidenceCount: 40,
-        counterEvidenceCount: 0,
-      ),
-      _profile.insights.first,
-      _profile.insights[3],
-    ]);
+  test(
+    'specific traits precede generic traits and global signals deduplicate',
+    () {
+      final insights = movieDnaPresentationInsights([
+        _profile.insights[1],
+        const MovieDnaInsight(
+          key: 'international-language',
+          label: 'International language explorer',
+          description: 'International language stories often land well.',
+          category: 'era_international',
+          confidencePercent: 90,
+          positiveEvidenceCount: 30,
+          counterEvidenceCount: 0,
+        ),
+        const MovieDnaInsight(
+          key: 'global-cinema',
+          label: 'Global cinema explorer',
+          description: 'Global cinema often lands well.',
+          category: 'era_international',
+          confidencePercent: 94,
+          positiveEvidenceCount: 40,
+          counterEvidenceCount: 0,
+        ),
+        _profile.insights.first,
+        _profile.insights[3],
+      ]);
 
-    expect(
-      insights.take(2).map((insight) => insight.key),
-      ['global-cinema', 'superhero-stories'],
-    );
-    expect(
-      insights.where((insight) =>
-          insight.key == 'global-cinema' ||
-          insight.key == 'international-language'),
-      hasLength(1),
-    );
-    expect(insights.last.key, 'cross-format');
-  });
+      expect(insights.take(2).map((insight) => insight.key), [
+        'global-cinema',
+        'superhero-stories',
+      ]);
+      expect(
+        insights.where(
+          (insight) =>
+              insight.key == 'global-cinema' ||
+              insight.key == 'international-language',
+        ),
+        hasLength(1),
+      );
+      expect(insights.last.key, 'cross-format');
+    },
+  );
 }
 
 Future<void> _pumpMovieDna(
@@ -172,9 +211,9 @@ Future<void> _pumpMovieDna(
     MaterialApp(
       theme: MovieDiaryTheme.light(),
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(textScale),
-        ),
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(textScale)),
         child: child!,
       ),
       home: Scaffold(

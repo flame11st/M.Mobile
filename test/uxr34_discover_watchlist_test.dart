@@ -15,8 +15,9 @@ import 'package:provider/provider.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('Discover caps all three previews at five real titles',
-      (tester) async {
+  testWidgets('Discover caps all three previews at five real titles', (
+    tester,
+  ) async {
     final harness = await _Harness.create(
       popularMovieCount: 8,
       popularTvCount: 8,
@@ -42,8 +43,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('short previews render every available title exactly once',
-      (tester) async {
+  testWidgets('short previews render every available title exactly once', (
+    tester,
+  ) async {
     final harness = await _Harness.create(
       popularMovieCount: 4,
       popularTvCount: 2,
@@ -93,7 +95,13 @@ void main() {
       await tester.ensureVisible(action);
       await tester.pump();
 
-      expect(find.text('Your watchlist is ready'), findsOneWidget);
+      expect(find.text('Your Watchlist is empty'), findsOneWidget);
+      expect(
+        find.text(
+          'Add movies from Search or recommendations, and they’ll appear here.',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('View All'), findsOneWidget);
       expect(tester.getSize(action).height, greaterThanOrEqualTo(44));
       expect(
@@ -114,10 +122,7 @@ void main() {
 }
 
 class _Harness {
-  _Harness({
-    required this.userState,
-    required this.moviesState,
-  });
+  _Harness({required this.userState, required this.moviesState});
 
   final UserState userState;
   final MoviesState moviesState;
@@ -197,9 +202,7 @@ class _Harness {
         ),
         home: Material(
           color: Md3Colors.background,
-          child: DiscoverPage(
-            onOpenWatchlist: () => openWatchlistCount += 1,
-          ),
+          child: DiscoverPage(onOpenWatchlist: () => openWatchlistCount += 1),
         ),
       ),
     );

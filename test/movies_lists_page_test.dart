@@ -42,11 +42,11 @@ void main() {
       expect(find.byKey(const Key('general-intro')), findsOneWidget);
       expect(
         tester.getSize(find.byKey(const Key('general-intro'))).height,
-        lessThanOrEqualTo(176),
+        lessThanOrEqualTo(100),
       );
-      expect(find.text('Curated collections'), findsOneWidget);
+      expect(find.text('Curated collections'), findsNothing);
       expect(
-        find.text('Explore staff picks, classics, and popular themes.'),
+        find.text('Browse curated collections.'),
         findsOneWidget,
       );
 

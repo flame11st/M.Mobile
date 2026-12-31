@@ -164,7 +164,7 @@ void main() {
         find.byKey(const Key('my-movies-viewed-native-after-20')),
         findsNothing,
       );
-      expect(find.text('Sponsored'), findsOneWidget);
+      expect(find.byKey(const Key('md-native-ad-card')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -259,10 +259,10 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Rate Movies'), findsOneWidget);
-        expect(find.text('All 0'), findsOneWidget);
-        expect(find.text('Liked 0'), findsOneWidget);
-        expect(find.text('Okay 0'), findsOneWidget);
-        expect(find.text('Disliked 0'), findsOneWidget);
+        expect(find.text('All'), findsOneWidget);
+        expect(find.text('Liked'), findsOneWidget);
+        expect(find.text('Okay'), findsOneWidget);
+        expect(find.text('Disliked'), findsOneWidget);
 
         final allFilterTarget = tester.getSize(
           find.byKey(const Key('viewed-filter-all')),
@@ -310,7 +310,7 @@ void main() {
       expect(find.text('All 2'), findsOneWidget);
       expect(find.text('Liked 1'), findsOneWidget);
       expect(find.text('Okay 1'), findsOneWidget);
-      expect(find.text('Disliked 0'), findsOneWidget);
+      expect(find.text('Disliked'), findsOneWidget);
 
       await _tapViewedFilter(tester, const Key('viewed-filter-okay'));
       expect(find.text('Okay film'), findsOneWidget);
@@ -872,7 +872,10 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: viewedRow, matching: find.byKey(const Key('movie-card-mark-watched-action'))),
+        find.descendant(
+          of: viewedRow,
+          matching: find.byKey(const Key('movie-card-mark-watched-action')),
+        ),
         findsNothing,
       );
       expect(tester.takeException(), isNull);

@@ -229,7 +229,7 @@ void main() {
       );
       expect(
         find.text(
-          'They’ll appear after more successful MovieDiary searches.',
+          'Try searching for a movie or TV show.',
         ),
         findsOneWidget,
       );
@@ -356,10 +356,10 @@ void main() {
           ]),
         );
 
-        expect(find.text('Popular searches'), findsOneWidget);
+        expect(find.text('Recent searches'), findsOneWidget);
         for (var scrollAttempt = 0;
             scrollAttempt < 4 &&
-                find.text('Recent searches').evaluate().isEmpty;
+                find.text('Popular searches').evaluate().isEmpty;
             scrollAttempt += 1) {
           await tester.drag(
             find.byType(ListView),
@@ -367,7 +367,7 @@ void main() {
           );
           await tester.pump();
         }
-        expect(find.text('Recent searches'), findsOneWidget);
+        expect(find.text('Popular searches'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }

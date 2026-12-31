@@ -153,6 +153,7 @@ class Md3Typography {
   static const navigationLabel = TextStyle(
     color: Md3Colors.muted,
     fontSize: 13,
+    height: 1,
     fontWeight: FontWeight.w700,
     letterSpacing: 0,
   );
@@ -375,7 +376,7 @@ class Md3Layout {
 }
 
 class Md3NavigationMetrics {
-  static const double dockHeight = 64;
+  static const double dockHeight = 56;
   static const double visibleDockHeight = dockHeight + 2;
   static const double minimumBottomMargin = Md3Spacing.x8;
   static const double contentClearance = Md3Spacing.x12;
@@ -383,7 +384,7 @@ class Md3NavigationMetrics {
   static const double compactHorizontalMargin = Md3Spacing.x12;
   static const double itemHorizontalPadding = 2;
   static const double itemVerticalPadding = Md3Spacing.x4;
-  static const double itemMinimumHeight = 56;
+  static const double itemMinimumHeight = 48;
   static const double iconSize = 24;
   static const double labelGap = Md3Spacing.x4;
   static const double labelSize = 13;

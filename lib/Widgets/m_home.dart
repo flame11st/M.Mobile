@@ -47,7 +47,19 @@ class MHomeState extends State<MHome> with RestorationMixin {
     )) {
       if (purchase.status == PurchaseStatus.purchased ||
           purchase.status == PurchaseStatus.restored) {
-        await userState.activateLifetimePremiumFromStore();
+        final verified = await userState.activateLifetimePremiumFromStore(
+          platform: purchase.verificationData.source,
+          productId: purchase.productID,
+          verificationData: purchase.verificationData.serverVerificationData,
+          purchaseId: purchase.purchaseID,
+        );
+        if (!verified) {
+          MSnackBar.showSnackBar(
+            'Your purchase could not be verified yet. Please try Restore Purchase.',
+            false,
+          );
+          continue;
+        }
         if (purchase.pendingCompletePurchase) {
           await InAppPurchase.instance.completePurchase(purchase);
         }
@@ -158,7 +170,8 @@ class MHomeState extends State<MHome> with RestorationMixin {
           loadingLabel: _anonymousBootstrapInFlight
               ? 'Starting guest mode'
               : 'Preparing your first session',
-          body: _anonymousBootstrapError ??
+          body:
+              _anonymousBootstrapError ??
               'We are creating a private MovieDiary session so you can start rating movies right away.',
           showRetry: _anonymousBootstrapError != null,
         );
@@ -174,24 +187,41 @@ class MHomeState extends State<MHome> with RestorationMixin {
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: MaterialApp(
-          title: 'MovieDiary',
-          debugShowCheckedModeBanner: false,
-          restorationScopeId: 'movieDiaryApp',
-          navigatorObservers: [_actionFeedbackNavigationObserver],
-          home: Stack(
-            children: <Widget>[
-              widgetToReturn,
-              if (loaderState.isLoaderVisible) const LoadingAnimation(),
-            ],
+        title: 'MovieDiary',
+        debugShowCheckedModeBanner: false,
+        restorationScopeId: 'movieDiaryApp',
+        navigatorObservers: [_actionFeedbackNavigationObserver],
+        home: Stack(
+          children: <Widget>[
+            widgetToReturn,
+            if (userState.apiConfigurationNotice != null)
+              Positioned(
+                top: 0,
+                left: 16,
+                right: 16,
+                child: SafeArea(
+                  minimum: const EdgeInsets.only(top: 12),
+                  child: ApiConnectionNotice(
+                    message: userState.apiConfigurationNotice!,
+                    retrying: userState.apiConfigurationRetrying,
+                    onRetry: () {
+                      unawaited(userState.retryApiConfiguration());
+                    },
+                  ),
+                ),
+              ),
+            if (loaderState.isLoaderVisible) const LoadingAnimation(),
+          ],
+        ),
+        theme: MovieDiaryTheme.light().copyWith(
+          pageTransitionsTheme: const PageTransitionsTheme(
+            builders: {
+              TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+              TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+            },
           ),
-          theme: MovieDiaryTheme.light().copyWith(
-            pageTransitionsTheme: const PageTransitionsTheme(
-              builders: {
-                TargetPlatform.android: CupertinoPageTransitionsBuilder(),
-                TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-              },
-            ),
-          )),
+        ),
+      ),
     );
   }
 
@@ -217,9 +247,9 @@ class MHomeState extends State<MHome> with RestorationMixin {
     Future.microtask(() async {
       try {
         final wasAlreadyStarted = userState.onboardingStarted;
-        final created = await userState
-            .ensureAnonymousProfile()
-            .timeout(_anonymousBootstrapTimeout);
+        final created = await userState.ensureAnonymousProfile().timeout(
+          _anonymousBootstrapTimeout,
+        );
         if (!created) {
           throw Exception('Guest mode request was rejected.');
         }
@@ -341,6 +371,106 @@ class MHomeState extends State<MHome> with RestorationMixin {
                       ),
               ),
               const Spacer(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ApiConnectionNotice extends StatelessWidget {
+  const ApiConnectionNotice({
+    super.key,
+    required this.message,
+    required this.onRetry,
+    this.retrying = false,
+  });
+
+  final String message;
+  final VoidCallback onRetry;
+  final bool retrying;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: 'Secure connection notice',
+      child: Material(
+        color: Colors.transparent,
+        child: Md3Card(
+          color: Md3Colors.surface,
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Md3Colors.primarySoft,
+                  shape: BoxShape.circle,
+                ),
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Icon(
+                    Icons.shield_outlined,
+                    color: Md3Colors.primary,
+                    size: 22,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Connection protected',
+                      style: TextStyle(
+                        color: Md3Colors.text,
+                        fontSize: 16,
+                        height: 1.25,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      message,
+                      style: const TextStyle(
+                        color: Md3Colors.muted,
+                        fontSize: 14,
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: retrying ? null : onRetry,
+                        icon: retrying
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.refresh_rounded, size: 20),
+                        label: Text(retrying ? 'Refreshing' : 'Try Again'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(44, 44),
+                          foregroundColor: Md3Colors.primary,
+                          textStyle: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

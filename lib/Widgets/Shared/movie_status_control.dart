@@ -127,10 +127,20 @@ class _MovieStatusControlState extends State<MovieStatusControl> {
 class MovieStatusSelector extends StatefulWidget {
   final Movie movie;
   final bool shouldRequestReview;
+  final bool closeParentOnRate;
+  final bool showHeading;
+  final bool adaptiveColumns;
+  final double tileHeight;
+  final String sourceSurface;
   const MovieStatusSelector({
     super.key,
     required this.movie,
     this.shouldRequestReview = false,
+    this.closeParentOnRate = true,
+    this.showHeading = true,
+    this.adaptiveColumns = true,
+    this.tileHeight = 76,
+    this.sourceSurface = 'movie_actions',
   });
 
   @override
@@ -162,18 +172,22 @@ class _MovieStatusSelectorState extends State<MovieStatusSelector> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(
-          'Status',
-          style: TextStyle(
-            color: Md3Colors.text,
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
+        if (widget.showHeading) ...[
+          const Text(
+            'Status',
+            style: TextStyle(
+              color: Md3Colors.text,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
+          const SizedBox(height: 12),
+        ],
         LayoutBuilder(
           builder: (context, constraints) {
-            final columns = MediaQuery.textScalerOf(context).scale(1) > 1.1
+            final columns =
+                widget.adaptiveColumns &&
+                    MediaQuery.textScalerOf(context).scale(1) > 1.1
                 ? 2
                 : 4;
             final width = (constraints.maxWidth - 8 * (columns - 1)) / columns;
@@ -191,18 +205,38 @@ class _MovieStatusSelectorState extends State<MovieStatusSelector> {
           },
         ),
         if (current.movieRate != MovieRate.notRated) ...[
-          const SizedBox(height: 8),
-          TextButton.icon(
-            onPressed: pending ? null : () => _select(MovieRate.notRated),
-            style: TextButton.styleFrom(
-              foregroundColor: Md3Colors.destructive,
-              minimumSize: const Size(44, 44),
-            ),
-            icon: const Icon(Icons.remove_circle_outline_rounded, size: 18),
-            label: Text(
-              MovieRate.isViewed(current.movieRate)
-                  ? 'Remove from Viewed'
-                  : 'Remove from Watchlist',
+          const SizedBox(height: 16),
+          const Divider(height: 1, color: Md3Colors.border),
+          const SizedBox(height: 12),
+          Semantics(
+            key: const Key('movie-status-remove'),
+            button: true,
+            enabled: !pending,
+            label:
+                '${MovieRate.isViewed(current.movieRate) ? 'Remove from Viewed' : 'Remove from Watchlist'}, destructive action',
+            excludeSemantics: true,
+            onTap: pending ? null : () => _select(MovieRate.notRated),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: pending ? null : () => _select(MovieRate.notRated),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Md3Colors.destructive,
+                  backgroundColor: Colors.transparent,
+                  side: BorderSide.none,
+                  minimumSize: const Size(44, 48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                ),
+                icon: const Icon(Icons.remove_circle_outline_rounded, size: 18),
+                label: Text(
+                  MovieRate.isViewed(current.movieRate)
+                      ? 'Remove from Viewed'
+                      : 'Remove from Watchlist',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
             ),
           ),
         ],
@@ -232,8 +266,8 @@ class _MovieStatusSelectorState extends State<MovieStatusSelector> {
             color: selected ? status.color : Md3Colors.border,
             width: selected ? 1.5 : 1,
           ),
-          minimumSize: const Size(44, 76),
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+          minimumSize: Size(44, widget.tileHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
@@ -266,10 +300,11 @@ class _MovieStatusSelectorState extends State<MovieStatusSelector> {
       final confirmed = await showMd3ConfirmationDialog(
         context: context,
         title: toWatchlist ? 'Move to Watchlist?' : 'Remove from Viewed?',
-        body:
-            'Your ${MovieRate.opinionLabel(current.movieRate)} rating will be removed '
-            'when ${current.title} ${toWatchlist ? 'moves back to Watchlist' : 'is removed from Viewed'}.',
-        confirmLabel: toWatchlist ? 'Move to Watchlist' : 'Remove rating',
+        body: toWatchlist
+            ? 'Your ${MovieRate.opinionLabel(current.movieRate)} rating will be removed '
+                  'when ${current.title} moves back to Watchlist.'
+            : 'This will also remove your saved opinion for ${current.title}.',
+        confirmLabel: toWatchlist ? 'Move to Watchlist' : 'Remove',
         onConfirm: () {},
       );
       if (!mounted) return;
@@ -328,14 +363,18 @@ class _MovieStatusSelectorState extends State<MovieStatusSelector> {
         movieId: current.id,
         previousRate: snapshot.movieRate,
         nextRate: rate,
-        sourceSurface: 'movie_actions',
+        sourceSurface: widget.sourceSurface,
       ),
     );
-    if (mounted) navigator.pop();
+    if (mounted && widget.closeParentOnRate && navigator.canPop()) {
+      navigator.pop();
+    }
     MSnackBar.showWithMessenger(
       messenger,
       rate == MovieRate.notRated
-          ? 'Removed from My Movies'
+          ? (MovieRate.isViewed(snapshot.movieRate)
+                ? 'Removed from Viewed'
+                : 'Removed from Watchlist')
           : rate == MovieRate.addedToWatchlist
           ? (MovieRate.isViewed(snapshot.movieRate)
                 ? 'Moved to Watchlist · Rating removed'
@@ -418,7 +457,7 @@ class _MovieStatusSelectorState extends State<MovieStatusSelector> {
         movieId: movie.id,
         previousRate: savedRate,
         nextRate: snapshot.movieRate,
-        sourceSurface: 'movie_actions',
+        sourceSurface: widget.sourceSurface,
       ),
     );
     MSnackBar.showWithMessenger(

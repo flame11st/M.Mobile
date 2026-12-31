@@ -33,12 +33,12 @@ class MovieSearchState {
   });
 
   const MovieSearchState.landing()
-      : phase = MovieSearchPhase.landing,
-        query = '',
-        requestId = 0,
-        movies = const [],
-        message = null,
-        canonicalQuery = null;
+    : phase = MovieSearchPhase.landing,
+      query = '',
+      requestId = 0,
+      movies = const [],
+      message = null,
+      canonicalQuery = null;
 }
 
 @immutable
@@ -54,10 +54,11 @@ class MovieSearchTransportResponse {
   });
 }
 
-typedef MovieSearchFetcher = Future<MovieSearchTransportResponse> Function(
-  String encodedQuery,
-  bool isAdvanced,
-);
+typedef MovieSearchFetcher =
+    Future<MovieSearchTransportResponse> Function(
+      String encodedQuery,
+      bool isAdvanced,
+    );
 
 class MovieSearchRequestGuard {
   int _requestId = 0;
@@ -241,13 +242,7 @@ class MovieSearchStateController extends ChangeNotifier {
       if (decoded is! Iterable) {
         throw const FormatException('Search response is not a list.');
       }
-      movies = decoded
-          .map(
-            (item) => Movie.fromJson(
-              Map<String, dynamic>.from(item as Map),
-            ),
-          )
-          .toList(growable: false);
+      movies = Movie.parseList(decoded, source: 'Search');
     } catch (_) {
       await _waitForMinimumLoading(stopwatch, requestId, query);
       if (!_isCurrent(requestId, query)) {
@@ -321,10 +316,7 @@ class MovieSearchStateController extends ChangeNotifier {
         _state.query == query;
   }
 
-  void _setState(
-    MovieSearchState nextState, {
-    String? announcement,
-  }) {
+  void _setState(MovieSearchState nextState, {String? announcement}) {
     if (_disposed) {
       return;
     }

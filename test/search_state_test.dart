@@ -78,12 +78,34 @@ void main() {
       expect(controller.takePendingAnnouncement(), '1 result found');
     });
 
+    test(
+      'malformed result entries are skipped while valid results survive',
+      () async {
+        final validResponse = jsonDecode(_movieResponse(title: 'Arrival').body);
+        final controller = _controller(
+          fetcher: (_, __) async => MovieSearchTransportResponse(
+            statusCode: 200,
+            body: jsonEncode([
+              null,
+              {'title': 'Missing id'},
+              ...validResponse,
+            ]),
+          ),
+        );
+        addTearDown(controller.dispose);
+
+        controller.onQueryChanged('Arrival');
+        await _waitForTerminalState(controller);
+
+        expect(controller.state.phase, MovieSearchPhase.results);
+        expect(controller.state.movies.single.title, 'Arrival');
+      },
+    );
+
     test('empty 200 response reaches the explicit empty state', () async {
       final controller = _controller(
-        fetcher: (_, __) async => const MovieSearchTransportResponse(
-          statusCode: 200,
-          body: '[]',
-        ),
+        fetcher: (_, __) async =>
+            const MovieSearchTransportResponse(statusCode: 200, body: '[]'),
       );
       addTearDown(controller.dispose);
 
@@ -113,10 +135,8 @@ void main() {
     for (final statusCode in [401, 500]) {
       test('$statusCode response reaches a truthful generic error', () async {
         final controller = _controller(
-          fetcher: (_, __) async => MovieSearchTransportResponse(
-            statusCode: statusCode,
-            body: '',
-          ),
+          fetcher: (_, __) async =>
+              MovieSearchTransportResponse(statusCode: statusCode, body: ''),
         );
         addTearDown(controller.dispose);
 
@@ -129,67 +149,69 @@ void main() {
       });
     }
 
-    test('12+ second request reaches timeout before a stale response can land',
-        () async {
-      final response = Completer<MovieSearchTransportResponse>();
-      final controller = _controller(
-        fetcher: (_, __) => response.future,
-        requestTimeout: const Duration(milliseconds: 20),
-      );
-      addTearDown(controller.dispose);
+    test(
+      '12+ second request reaches timeout before a stale response can land',
+      () async {
+        final response = Completer<MovieSearchTransportResponse>();
+        final controller = _controller(
+          fetcher: (_, __) => response.future,
+          requestTimeout: const Duration(milliseconds: 20),
+        );
+        addTearDown(controller.dispose);
 
-      controller.onQueryChanged('Blade Runner');
-      await _waitForState(
-        controller,
-        (state) => state.phase == MovieSearchPhase.timeout,
-        description: 'search request to time out',
-      );
+        controller.onQueryChanged('Blade Runner');
+        await _waitForState(
+          controller,
+          (state) => state.phase == MovieSearchPhase.timeout,
+          description: 'search request to time out',
+        );
 
-      expect(controller.state.phase, MovieSearchPhase.timeout);
-      expect(controller.state.query, 'Blade Runner');
+        expect(controller.state.phase, MovieSearchPhase.timeout);
+        expect(controller.state.query, 'Blade Runner');
 
-      response.complete(_movieResponse(title: 'Blade Runner'));
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-      expect(controller.state.phase, MovieSearchPhase.timeout);
-    });
+        response.complete(_movieResponse(title: 'Blade Runner'));
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        expect(controller.state.phase, MovieSearchPhase.timeout);
+      },
+    );
 
-    test('retry preserves the exact trimmed query and resets the request ID',
-        () async {
-      final queries = <String>[];
-      var attempt = 0;
-      final controller = _controller(
-        fetcher: (encodedQuery, _) async {
-          queries.add(Uri.decodeQueryComponent(encodedQuery));
-          attempt += 1;
-          if (attempt == 1) {
-            return const MovieSearchTransportResponse(
-              statusCode: 500,
-              body: '',
-            );
-          }
-          return _movieResponse(title: 'Toy Story');
-        },
-      );
-      addTearDown(controller.dispose);
+    test(
+      'retry preserves the exact trimmed query and resets the request ID',
+      () async {
+        final queries = <String>[];
+        var attempt = 0;
+        final controller = _controller(
+          fetcher: (encodedQuery, _) async {
+            queries.add(Uri.decodeQueryComponent(encodedQuery));
+            attempt += 1;
+            if (attempt == 1) {
+              return const MovieSearchTransportResponse(
+                statusCode: 500,
+                body: '',
+              );
+            }
+            return _movieResponse(title: 'Toy Story');
+          },
+        );
+        addTearDown(controller.dispose);
 
-      controller.onQueryChanged('  Toy Story  ');
-      await _waitForTerminalState(controller);
-      final failedRequestId = controller.state.requestId;
-      expect(controller.state.phase, MovieSearchPhase.error);
+        controller.onQueryChanged('  Toy Story  ');
+        await _waitForTerminalState(controller);
+        final failedRequestId = controller.state.requestId;
+        expect(controller.state.phase, MovieSearchPhase.error);
 
-      controller.retry();
-      await _waitForTerminalState(controller);
+        controller.retry();
+        await _waitForTerminalState(controller);
 
-      expect(controller.state.phase, MovieSearchPhase.results);
-      expect(controller.state.requestId, greaterThan(failedRequestId));
-      expect(queries, ['Toy Story', 'Toy Story']);
-    });
+        expect(controller.state.phase, MovieSearchPhase.results);
+        expect(controller.state.requestId, greaterThan(failedRequestId));
+        expect(queries, ['Toy Story', 'Toy Story']);
+      },
+    );
 
     test('tab exit invalidates an in-flight request', () async {
       final response = Completer<MovieSearchTransportResponse>();
-      final controller = _controller(
-        fetcher: (_, __) => response.future,
-      );
+      final controller = _controller(fetcher: (_, __) => response.future);
       addTearDown(controller.dispose);
 
       controller.onQueryChanged('Matrix');
@@ -315,7 +337,7 @@ MovieSearchTransportResponse _movieResponse({required String title}) {
         'inProduction': false,
         'imdbRate': 8.1,
         'imdbVotes': 1000,
-      }
+      },
     ]),
   );
 }

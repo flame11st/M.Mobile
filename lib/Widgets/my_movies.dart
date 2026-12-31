@@ -15,7 +15,7 @@ import 'movies_lists_page.dart';
 import 'onboarding_wizard_page.dart';
 import 'root_navigation_shell.dart';
 import 'search_page.dart';
-import 'Settings.dart';
+import 'settings.dart';
 import 'Providers/loader_state.dart';
 import 'Providers/movies_state.dart';
 import 'Providers/user_state.dart';
@@ -135,9 +135,7 @@ class MyMoviesState extends State<MyMovies> {
       return false;
     }
 
-    final movies = iterableMovies.map((model) {
-      return Movie.fromJson(model);
-    }).toList();
+    final movies = Movie.parseList(iterableMovies, source: 'User library');
 
     if (userState.isIncognitoMode &&
         movies.isEmpty &&
@@ -194,9 +192,10 @@ class MyMoviesState extends State<MyMovies> {
     }
 
     if (iterableMovies.isNotEmpty) {
-      List<Movie> movies = iterableMovies.map((model) {
-        return Movie.fromJson(model);
-      }).toList();
+      final movies = Movie.parseList(
+        iterableMovies,
+        source: 'Incognito library refresh',
+      );
 
       moviesState.updateUserMoviesIncognito(movies);
     }
@@ -264,10 +263,10 @@ class MyMoviesState extends State<MyMovies> {
       return false;
     }
 
-    final moviesLists = iterableMoviesLists.map((model) {
-      var list = json.decode(model);
-      return MoviesList.fromJson(list);
-    }).toList();
+    final moviesLists = MoviesList.parseList(
+      iterableMoviesLists,
+      source: 'User movies lists',
+    );
 
     if (userState.isIncognitoMode) {
       moviesState.setInitialMoviesListsIncognito(moviesLists);
@@ -380,6 +379,7 @@ class MyMoviesState extends State<MyMovies> {
     final librarySucceeded = await _runRefreshTask(
       'Library',
       _refreshUserMovies,
+      timeout: const Duration(seconds: 25),
     );
 
     final sideResults = await Future.wait([
@@ -410,10 +410,11 @@ class MyMoviesState extends State<MyMovies> {
 
   Future<bool> _runRefreshTask(
     String label,
-    Future<bool> Function() task,
-  ) async {
+    Future<bool> Function() task, {
+    Duration timeout = _remoteRefreshTimeout,
+  }) async {
     try {
-      return await task().timeout(_remoteRefreshTimeout);
+      return await task().timeout(timeout);
     } catch (error, stackTrace) {
       debugPrint('$label refresh failed: $error');
       debugPrint('$stackTrace');
@@ -446,9 +447,10 @@ class MyMoviesState extends State<MyMovies> {
         return false;
       }
 
-      final movies = decodedBody
-          .map((model) => Movie.fromJson(Map<String, dynamic>.from(model)))
-          .toList();
+      final movies = Movie.parseList(
+        decodedBody,
+        source: 'Starter deck background load',
+      );
 
       moviesState.setStarterDeckMovies(movies);
       return true;

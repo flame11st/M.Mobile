@@ -12,8 +12,8 @@ class RewardedDeckCreditService {
   RewardedDeckCreditService({
     ServiceAgent? serviceAgent,
     ProductAnalytics? analytics,
-  })  : _serviceAgent = serviceAgent ?? ServiceAgent(),
-        _analytics = analytics ?? ProductAnalytics.instance;
+  }) : _serviceAgent = serviceAgent ?? ServiceAgent(),
+       _analytics = analytics ?? ProductAnalytics.instance;
 
   final ServiceAgent _serviceAgent;
   final ProductAnalytics _analytics;
@@ -29,17 +29,25 @@ class RewardedDeckCreditService {
       return null;
     }
 
-    final grant = await _serviceAgent.grantRewardedDeckCredit(
-      userId: userId,
-      transactionId: reward.idempotencyKey,
-      rewardAmount: reward.amount,
-      rewardType: reward.type,
-    );
-    await trackRewardedCreditTransitions(
-      grant?.allowance,
-      analytics: _analytics,
-    );
-    return grant;
+    // The SDK callback controls UX only. Durable value is created exclusively
+    // by Google's signed SSV callback, so wait for that server-side grant.
+    for (var attempt = 0; attempt < 8; attempt++) {
+      final allowance = await _serviceAgent.getRecommendationAllowance(userId);
+      await trackRewardedCreditTransitions(allowance, analytics: _analytics);
+      if (allowance != null && allowance.rewardedCreditsAvailable > 0) {
+        return RewardedDeckCreditGrant(
+          granted: true,
+          alreadyProcessed: false,
+          limitReached: false,
+          creditId: null,
+          allowance: allowance,
+        );
+      }
+      if (attempt < 7) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+    }
+    return null;
   }
 
   Future<RecommendationAllowance?> refreshAllowance(String userId) async {

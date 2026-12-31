@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:mmobile/Widgets/Shared/md3_colors.dart';
 
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:mmobile/Helpers/ad_inventory.dart';
@@ -73,31 +72,7 @@ class GoogleMobileAdsInventoryProvider implements AdInventoryProvider {
     ad = NativeAd(
       adUnitId: nativeAdUnitId,
       request: requestFactory(),
-      nativeTemplateStyle: NativeTemplateStyle(
-        templateType: TemplateType.small,
-        mainBackgroundColor: Md3Colors.surfaceMuted,
-        cornerRadius: 16,
-        callToActionTextStyle: NativeTemplateTextStyle(
-          textColor: Md3Colors.surface,
-          backgroundColor: Md3Colors.primary,
-          size: 14,
-        ),
-        primaryTextStyle: NativeTemplateTextStyle(
-          textColor: Md3Colors.text,
-          backgroundColor: Md3Colors.surfaceMuted,
-          size: 15,
-        ),
-        secondaryTextStyle: NativeTemplateTextStyle(
-          textColor: Md3Colors.muted,
-          backgroundColor: Md3Colors.surfaceMuted,
-          size: 13,
-        ),
-        tertiaryTextStyle: NativeTemplateTextStyle(
-          textColor: Md3Colors.muted,
-          backgroundColor: Md3Colors.surfaceMuted,
-          size: 12,
-        ),
-      ),
+      factoryId: 'movieDiaryCompact',
       listener: NativeAdListener(
         onAdLoaded: (loadedAd) {
           if (settled) {
@@ -212,11 +187,21 @@ class _GoogleRewardedAdResource implements RewardedAdResource {
   RewardedAd? _ad;
 
   @override
-  Future<void> show(RewardedAdProviderCallbacks callbacks) async {
+  Future<void> show(
+    RewardedAdProviderCallbacks callbacks, {
+    String? ssvUserId,
+    String? ssvCustomData,
+  }) async {
     final ad = _ad;
     if (ad == null) {
       throw const AdInventoryException('rewarded_resource_disposed');
     }
+    await ad.setServerSideOptions(
+      ServerSideVerificationOptions(
+        userId: ssvUserId,
+        customData: ssvCustomData,
+      ),
+    );
     ad.fullScreenContentCallback = FullScreenContentCallback<RewardedAd>(
       onAdShowedFullScreenContent: (_) => callbacks.onShown(),
       onAdImpression: (_) => callbacks.onImpression(),

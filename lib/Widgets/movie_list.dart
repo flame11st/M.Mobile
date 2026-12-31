@@ -336,7 +336,7 @@ class MovieListState extends State<MovieList>
                     selectedForeground: Colors.white,
                     onTap: moviesState.selectAllViewedRates,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
                   _ViewedFilterChip(
                     key: const Key('viewed-filter-liked'),
                     label: 'Liked',
@@ -347,7 +347,7 @@ class MovieListState extends State<MovieList>
                     selectedForeground: Md3Colors.liked,
                     onTap: moviesState.changeLikedOnlyFilter,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
                   _ViewedFilterChip(
                     key: const Key('viewed-filter-okay'),
                     label: 'Okay',
@@ -358,7 +358,7 @@ class MovieListState extends State<MovieList>
                     selectedForeground: Md3Colors.okay,
                     onTap: moviesState.changeOkayOnlyFilter,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
                   _ViewedFilterChip(
                     key: const Key('viewed-filter-disliked'),
                     label: 'Disliked',
@@ -886,7 +886,7 @@ class _ViewedFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = '$label $count';
+    final text = count == 0 ? label : '$label $count';
     final foreground = selected ? selectedForeground : Md3Colors.text;
 
     return Semantics(
@@ -908,7 +908,7 @@ class _ViewedFilterChip extends StatelessWidget {
               height: 44,
               alignment: Alignment.center,
               margin: const EdgeInsets.symmetric(vertical: 2),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               decoration: BoxDecoration(
                 color: selected ? selectedBackground : Md3Colors.surface,
                 borderRadius: BorderRadius.circular(18),

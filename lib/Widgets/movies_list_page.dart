@@ -13,6 +13,7 @@ import 'movie_list_item.dart';
 import 'Providers/movies_state.dart';
 import 'search_page.dart';
 import 'Shared/md3_ui.dart';
+import 'Shared/movie_community_signal.dart';
 import 'Shared/m_dialog.dart';
 import 'Shared/m_movies_animated_list.dart';
 import 'Shared/native_ad_placement.dart';
@@ -37,6 +38,7 @@ class MovieListPageState extends State<MoviesListPage> {
   }
 
   final serviceAgent = ServiceAgent();
+  final _bodyKey = GlobalKey();
 
   Widget buildItem(
     Movie movie,
@@ -44,11 +46,12 @@ class MovieListPageState extends State<MoviesListPage> {
     required BuildContext context,
   }) {
     return SizeTransition(
-      key: ObjectKey(movie),
+      key: ValueKey('list-row-${movie.movieType.name}-${movie.id}'),
       sizeFactor: animation,
       child: MovieListItem(
         shouldRequestReview: false,
         movie: movie,
+        supplementaryContent: MovieCommunitySignal.forMovie(movie),
         moviesList: moviesList.movieListType == MovieListType.personal
             ? moviesList
             : null,
@@ -273,10 +276,9 @@ class MovieListPageState extends State<MoviesListPage> {
   @override
   Widget build(BuildContext context) {
     context.select<MoviesState, int>((_) => moviesList.listMovies.length);
-    GlobalKey globalKey = GlobalKey();
 
     if (ModalRoute.of(context)!.isCurrent && moviesList.listMovies.isNotEmpty) {
-      MyGlobals.activeKey = globalKey;
+      MyGlobals.activeKey = _bodyKey;
     }
 
     final headingField = Row(
@@ -349,7 +351,7 @@ class MovieListPageState extends State<MoviesListPage> {
                 ),
           title: headingField,
         ),
-        body: Container(key: globalKey, child: getBody()),
+        body: Container(key: _bodyKey, child: getBody()),
       ),
     );
   }

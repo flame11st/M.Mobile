@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:mmobile/Variables/Variables.dart';
+import 'package:mmobile/Variables/variables.dart';
 import 'package:mmobile/Widgets/Shared/md3_ui.dart';
 
 class MSnackBar {
@@ -21,9 +21,7 @@ class MSnackBar {
     _activeActionGeneration = null;
     _generation += 1;
     if (messenger?.mounted ?? false) {
-      messenger!.removeCurrentSnackBar(
-        reason: SnackBarClosedReason.remove,
-      );
+      messenger!.removeCurrentSnackBar(reason: SnackBarClosedReason.remove);
     }
   }
 
@@ -118,10 +116,7 @@ class MSnackBar {
     messenger.showSnackBar(
       SnackBar(
         content: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: 40,
-            maxWidth: 560,
-          ),
+          constraints: const BoxConstraints(minHeight: 40, maxWidth: 560),
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
@@ -138,9 +133,7 @@ class MSnackBar {
         backgroundColor: isSuccess ? Md3Colors.success : Md3Colors.error,
         behavior: SnackBarBehavior.floating,
         margin: EdgeInsets.fromLTRB(12, 0, 12, bottomMargin),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     );
   }
@@ -164,8 +157,10 @@ class MSnackBar {
     final accessibleNavigation =
         MediaQuery.maybeOf(messenger.context)?.accessibleNavigation ?? false;
 
-    void close(
-        {required bool immediate, required SnackBarClosedReason reason}) {
+    void close({
+      required bool immediate,
+      required SnackBarClosedReason reason,
+    }) {
       if (_activeActionGeneration != generation) {
         return;
       }
@@ -208,9 +203,7 @@ class MSnackBar {
         elevation: 8,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         margin: EdgeInsets.fromLTRB(20, 0, 20, bottomMargin),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         clipBehavior: Clip.antiAlias,
         dismissDirection: DismissDirection.horizontal,
       ),

@@ -23,8 +23,10 @@ List<MovieDnaInsight> movieDnaPresentationInsights(
   Iterable<MovieDnaInsight> insights,
 ) {
   final candidates = insights
-      .where((insight) =>
-          insight.key.trim().isNotEmpty && insight.label.trim().isNotEmpty)
+      .where(
+        (insight) =>
+            insight.key.trim().isNotEmpty && insight.label.trim().isNotEmpty,
+      )
       .toList();
   final deduplicated = <MovieDnaInsight>[];
   final semanticIndexes = <String, int>{};
@@ -90,10 +92,7 @@ int _movieDnaRatingsTier(int ratingsCount) {
   return 3;
 }
 
-String _movieDnaInsightReadLabel(
-  MovieDnaInsight insight,
-  int ratingsCount,
-) {
+String _movieDnaInsightReadLabel(MovieDnaInsight insight, int ratingsCount) {
   final evidenceTier = switch (insight.positiveEvidenceCount) {
     < 5 => 0,
     < 10 => 1,
@@ -129,40 +128,34 @@ class MovieDnaTraitPreview extends StatelessWidget {
     final traitLimit = maxTraits < 1 ? 1 : (maxTraits > 3 ? 3 : maxTraits);
     final labels = presentedInsights.isNotEmpty
         ? presentedInsights
-            .take(traitLimit)
-            .map((insight) => insight.label)
-            .toList()
+              .take(traitLimit)
+              .map((insight) => insight.label)
+              .toList()
         : fallbackLabels.take(traitLimit).toList();
     if (labels.isEmpty) {
       return const SizedBox.shrink();
     }
 
     return Semantics(
-      label: 'Top MovieDNA traits: ${labels.join(', ')}',
+      label: 'Top Taste Profile traits: ${labels.join(', ')}',
       excludeSemantics: true,
       child: Wrap(
         key: const Key('moviedna-trait-preview'),
-        spacing: 8,
-        runSpacing: 8,
+        spacing: 6,
+        runSpacing: 6,
         children: [
-          for (var index = 0; index < labels.length; index++)
+          for (final label in labels)
             Container(
-              constraints: const BoxConstraints(minHeight: 32),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              constraints: const BoxConstraints(minHeight: 30),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
-                color:
-                    index == 0 ? Md3Colors.primarySoft : Md3Colors.neutralSoft,
+                color: Md3Colors.primarySoft,
                 borderRadius: BorderRadius.circular(Md3Radius.input),
-                border: Border.all(
-                  color: index == 0
-                      ? Md3Colors.primary.withValues(alpha: 0.14)
-                      : Md3Colors.border,
-                ),
               ),
               child: Text(
-                labels[index],
-                style: TextStyle(
-                  color: index == 0 ? Md3Colors.primary : Md3Colors.text,
+                label,
+                style: const TextStyle(
+                  color: Md3Colors.primaryStrong,
                   fontSize: 12,
                   height: 16 / 12,
                   fontWeight: FontWeight.w800,
@@ -356,7 +349,7 @@ class _MovieDnaDetailsState extends State<MovieDnaDetails> {
     final basis = parts.isEmpty
         ? '${profile.ratingsCount} rated ${profile.ratingsCount == 1 ? 'title' : 'titles'}'
         : parts.join(' and ');
-    return 'Based on $basis. More varied ratings make this read sharper.';
+    return 'Based on $basis.';
   }
 }
 
@@ -372,12 +365,18 @@ class _MovieDnaInsightRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final evidence = <String>[
-      _movieDnaInsightReadLabel(insight, ratingsCount),
+      if (!insight.key.startsWith('story-'))
+        _movieDnaInsightReadLabel(insight, ratingsCount),
       '${insight.positiveEvidenceCount} ${insight.positiveEvidenceCount == 1 ? 'like' : 'likes'}',
       if (insight.counterEvidenceCount > 0)
         '${insight.counterEvidenceCount} ${insight.counterEvidenceCount == 1 ? 'dislike' : 'dislikes'}',
     ].join(' · ');
-    final titleEvidence = insight.supportingTitles.take(3).join(', ');
+    final evidenceLabel = insight.key.startsWith('story-')
+        ? 'Based on $evidence'
+        : evidence;
+    final titleEvidence = insight.supportingTitles
+        .take(insight.key.startsWith('story-') ? 5 : 3)
+        .join(', ');
 
     return Semantics(
       container: true,
@@ -385,7 +384,7 @@ class _MovieDnaInsightRow extends StatelessWidget {
       label: [
         insight.label,
         insight.description,
-        'Why this? $evidence',
+        evidenceLabel,
         if (titleEvidence.isNotEmpty) 'Examples: $titleEvidence',
       ].join('. '),
       child: Padding(
@@ -432,9 +431,9 @@ class _MovieDnaInsightRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Why this? $evidence',
+                    evidenceLabel,
                     style: const TextStyle(
-                      color: Md3Colors.primary,
+                      color: Md3Colors.muted,
                       fontSize: 14,
                       height: 19 / 14,
                       fontWeight: FontWeight.w800,
@@ -444,8 +443,6 @@ class _MovieDnaInsightRow extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       titleEvidence,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Md3Colors.muted,
                         fontSize: 14,

@@ -49,7 +49,8 @@ class MovieListItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final moviesState = Provider.of<MoviesState>(context);
     final matchingMovies = moviesState.userMovies.where(
-      (element) => element.id == movie.id,
+      (element) =>
+          element.id == movie.id && element.movieType == movie.movieType,
     );
     final currentMovie = matchingMovies.isNotEmpty
         ? matchingMovies.first
@@ -61,7 +62,7 @@ class MovieListItem extends StatelessWidget {
     final isWatchlist = mode == MovieCardMode.watchlist;
 
     return Hero(
-      tag: 'movie-hero-animation${movie.id}',
+      tag: 'movie-hero-animation-${movie.movieType.name}-${movie.id}',
       child: Material(
         color: Colors.transparent,
         child: Container(
@@ -81,7 +82,7 @@ class MovieListItem extends StatelessWidget {
               container: true,
               explicitChildNodes: true,
               button: true,
-              label: 'Open ${currentMovie.title} details',
+              label: 'Open ${movie.title} details',
               onTap: () => _openDetails(context, currentMovie),
               child: InkWell(
                 key: ValueKey('movie-card-details-action-${movie.id}'),
@@ -99,7 +100,7 @@ class MovieListItem extends StatelessWidget {
                           child: Align(
                             alignment: Alignment.center,
                             child: Md3MoviePoster(
-                              movie: currentMovie,
+                              movie: movie,
                               width: posterWidth,
                               height: posterHeight,
                               borderRadius: Md3Radius.poster,
@@ -111,7 +112,9 @@ class MovieListItem extends StatelessWidget {
                           child: Align(
                             alignment: Alignment.topLeft,
                             child: _MovieCardContent(
-                              movie: currentMovie,
+                              // Library hydration supplies lifecycle state, not
+                              // replacement list metadata that can resize rows.
+                              movie: movie,
                               supplementaryContent: supplementaryContent,
                               trailingAction: isWatchlist
                                   ? KeyedSubtree(

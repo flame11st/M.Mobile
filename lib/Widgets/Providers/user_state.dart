@@ -11,14 +11,19 @@ import 'package:mmobile/Services/service_agent.dart';
 export 'package:mmobile/Objects/launch_snapshot.dart'
     show LaunchDestination, OnboardingStage;
 
+enum SessionRecoveryState { idle, recovering, recovered, expired }
+
+typedef AnonymousSessionMigration =
+    Future<void> Function(String previousUserId, String currentUserId);
+
 class UserState with ChangeNotifier {
   UserState({
     FlutterSecureStorage? storage,
     ServiceAgent? serviceAgent,
     MonetizationService? monetizationService,
-  })  : storage = storage ?? const FlutterSecureStorage(),
-        serviceAgent = serviceAgent ?? ServiceAgent(),
-        monetization = monetizationService ?? MonetizationService() {
+  }) : storage = storage ?? const FlutterSecureStorage(),
+       serviceAgent = serviceAgent ?? ServiceAgent(),
+       monetization = monetizationService ?? MonetizationService() {
     initialization = setInitialData();
   }
 
@@ -31,6 +36,8 @@ class UserState with ChangeNotifier {
   final MonetizationService monetization;
   late final Future<void> initialization;
   Future<void> _snapshotWrite = Future.value();
+  Future<bool>? _anonymousSessionRecovery;
+  AnonymousSessionMigration? _anonymousSessionMigration;
 
   bool isUserAuthorizedOrInIncognitoMode = false;
   bool isAppLoaded = false;
@@ -58,6 +65,16 @@ class UserState with ChangeNotifier {
   int aiRequestsCount = 2;
   final Set<String> _markWatchedHintSeen = {};
   final Set<String> _markWatchedHintChecks = {};
+  SessionRecoveryState sessionRecoveryState = SessionRecoveryState.idle;
+  String? apiConfigurationNotice;
+  bool apiConfigurationRetrying = false;
+
+  bool get hasExpiredSession =>
+      sessionRecoveryState == SessionRecoveryState.expired;
+
+  void registerAnonymousSessionMigration(AnonymousSessionMigration migration) {
+    _anonymousSessionMigration = migration;
+  }
 
   /// Claims only a hint that actually becomes visible, across all row copies.
   Future<void> showMarkWatchedHintOnce(bool Function() show) async {
@@ -85,6 +102,11 @@ class UserState with ChangeNotifier {
   }
 
   Future<void> setInitialData() async {
+    final apiConfiguration = await serviceAgent.ensureBaseUrlConfigured();
+    apiConfigurationNotice = apiConfiguration.recoveredFromConfigurationFailure
+        ? 'MovieDiary is using its secure backup connection because connection settings could not be refreshed.'
+        : null;
+
     Map<String, String> storedValues = const {};
     try {
       storedValues = await storage.readAll();
@@ -140,7 +162,8 @@ class UserState with ChangeNotifier {
 
     ServiceAgent.state = this;
 
-    final storedIncognitoMode = storedValues['isIncognitoMode'] == 'true' ||
+    final storedIncognitoMode =
+        storedValues['isIncognitoMode'] == 'true' ||
         snapshot?.isIncognitoMode == true;
     if (storedIncognitoMode) {
       isIncognitoMode = true;
@@ -164,7 +187,8 @@ class UserState with ChangeNotifier {
       }
 
       isAppLoaded = true;
-      final hasCachedPremium = _lifetimePremiumStoreVerified ||
+      final hasCachedPremium =
+          _lifetimePremiumStoreVerified ||
           premiumPurchasedIncognito ||
           user?.premiumPurchased == true;
       if (hasCachedPremium) {
@@ -200,11 +224,32 @@ class UserState with ChangeNotifier {
     notifyListeners();
   }
 
-  LaunchDestination get launchDestination => resolveLaunchDestination(
-        hasAuthenticatedSession: !isIncognitoMode && _hasStoredCredentials(),
-        hasAnonymousProfile: isIncognitoMode && _hasStoredCredentials(),
-        onboardingStage: onboardingStage,
+  Future<void> retryApiConfiguration() async {
+    if (apiConfigurationRetrying) return;
+    apiConfigurationRetrying = true;
+    notifyListeners();
+    try {
+      final resolution = await serviceAgent.ensureBaseUrlConfigured(
+        forceRefresh: true,
       );
+      apiConfigurationNotice = resolution.recoveredFromConfigurationFailure
+          ? 'MovieDiary is still using its secure backup connection. Check your connection and try again.'
+          : null;
+    } catch (error) {
+      debugPrint('API configuration retry failed: $error');
+      apiConfigurationNotice =
+          'MovieDiary is still using its secure backup connection. Check your connection and try again.';
+    } finally {
+      apiConfigurationRetrying = false;
+      notifyListeners();
+    }
+  }
+
+  LaunchDestination get launchDestination => resolveLaunchDestination(
+    hasAuthenticatedSession: !isIncognitoMode && _hasStoredCredentials(),
+    hasAnonymousProfile: isIncognitoMode && _hasStoredCredentials(),
+    onboardingStage: onboardingStage,
+  );
 
   bool get isPremium => monetization.isPremium;
 
@@ -227,7 +272,9 @@ class UserState with ChangeNotifier {
     );
     await storage.write(key: "user", value: jsonEncode(user));
     await storage.write(
-        key: 'isIncognitoMode', value: isIncognitoMode.toString());
+      key: 'isIncognitoMode',
+      value: isIncognitoMode.toString(),
+    );
     await _persistLaunchSnapshot();
     notifyListeners();
 
@@ -240,7 +287,9 @@ class UserState with ChangeNotifier {
     aiRequestsCount += 1;
 
     await storage.write(
-        key: "aiRequestsCount", value: aiRequestsCount.toString());
+      key: "aiRequestsCount",
+      value: aiRequestsCount.toString(),
+    );
   }
 
   Future<void> setPremium(bool value) async {
@@ -253,8 +302,9 @@ class UserState with ChangeNotifier {
       premiumPurchasedIncognito = effectiveValue;
 
       await storage.write(
-          key: "premiumPurchasedIncognito",
-          value: premiumPurchasedIncognito.toString());
+        key: "premiumPurchasedIncognito",
+        value: premiumPurchasedIncognito.toString(),
+      );
     } else {
       user?.premiumPurchased = effectiveValue;
 
@@ -264,31 +314,47 @@ class UserState with ChangeNotifier {
     notifyListeners();
   }
 
-  /// Applies an authoritative non-consumable store purchase immediately.
-  ///
-  /// Local entitlement and ad suppression happen before backend I/O. A failed
-  /// sync never exposes ads again; it is retried idempotently for the same
-  /// identity and again after cold start or identity merge.
-  Future<bool> activateLifetimePremiumFromStore() async {
-    _lifetimePremiumStoreVerified = true;
-    await storage.write(
-      key: lifetimePremiumStoreVerifiedKey,
-      value: 'true',
-    );
-    await setPremium(true);
-
+  /// Activates Premium only after the backend validates the store proof.
+  Future<bool> activateLifetimePremiumFromStore({
+    required String platform,
+    required String productId,
+    required String verificationData,
+    String? purchaseId,
+  }) async {
     final currentUserId = userId?.trim() ?? '';
-    if (currentUserId.isEmpty) {
-      return true;
+    if (currentUserId.isEmpty || verificationData.trim().isEmpty) {
+      return false;
     }
-    return _synchronizeLifetimePremiumWithBackend(currentUserId);
+    try {
+      final response = await serviceAgent
+          .verifyPremiumPurchase(
+            userId: currentUserId,
+            platform: platform,
+            productId: productId,
+            verificationData: verificationData,
+            purchaseId: purchaseId,
+          )
+          .timeout(_authorizationCheckTimeout);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return false;
+      }
+      _lifetimePremiumStoreVerified = true;
+      await storage.write(key: lifetimePremiumStoreVerifiedKey, value: 'true');
+      await setPremium(true);
+      return true;
+    } catch (error) {
+      debugPrint('Premium store verification failed: $error');
+      return false;
+    }
   }
 
   Future<void> setAppReviewRequested(bool value) async {
     appReviewRequested = value;
 
     await storage.write(
-        key: "appReviewRequested", value: appReviewRequested.toString());
+      key: "appReviewRequested",
+      value: appReviewRequested.toString(),
+    );
   }
 
   Future<void> setOnboardingCompleted(bool value) async {
@@ -312,7 +378,9 @@ class UserState with ChangeNotifier {
     }
 
     await storage.write(
-        key: 'onboardingStarted', value: onboardingStarted.toString());
+      key: 'onboardingStarted',
+      value: onboardingStarted.toString(),
+    );
     await storage.write(key: 'onboardingStage', value: onboardingStage);
     await _persistLaunchSnapshot();
 
@@ -347,11 +415,17 @@ class UserState with ChangeNotifier {
     await Future.wait([
       storage.write(key: 'onboardingStage', value: onboardingStage),
       storage.write(
-          key: 'onboardingStarted', value: onboardingStarted.toString()),
+        key: 'onboardingStarted',
+        value: onboardingStarted.toString(),
+      ),
       storage.write(
-          key: 'onboardingCompleted', value: onboardingCompleted.toString()),
+        key: 'onboardingCompleted',
+        value: onboardingCompleted.toString(),
+      ),
       storage.write(
-          key: 'onboardingSkipped', value: onboardingSkipped.toString()),
+        key: 'onboardingSkipped',
+        value: onboardingSkipped.toString(),
+      ),
       _persistLaunchSnapshot(),
     ]);
   }
@@ -360,7 +434,9 @@ class UserState with ChangeNotifier {
     onboardingSelectedGenres = genres;
 
     await storage.write(
-        key: 'onboardingSelectedGenres', value: jsonEncode(genres));
+      key: 'onboardingSelectedGenres',
+      value: jsonEncode(genres),
+    );
 
     notifyListeners();
   }
@@ -386,12 +462,114 @@ class UserState with ChangeNotifier {
     await ProductAnalytics.instance.clearAuthenticatedUser();
 
     await storage.write(
-        key: 'isIncognitoMode', value: isIncognitoMode.toString());
+      key: 'isIncognitoMode',
+      value: isIncognitoMode.toString(),
+    );
     await _persistLaunchSnapshot();
 
     notifyListeners();
 
     return true;
+  }
+
+  Future<bool> recoverExpiredAnonymousSession() {
+    final existingRecovery = _anonymousSessionRecovery;
+    if (existingRecovery != null) {
+      return existingRecovery;
+    }
+
+    late final Future<bool> recovery;
+    recovery = _recoverExpiredAnonymousSession().whenComplete(() {
+      if (identical(_anonymousSessionRecovery, recovery)) {
+        _anonymousSessionRecovery = null;
+      }
+    });
+    _anonymousSessionRecovery = recovery;
+    return recovery;
+  }
+
+  Future<bool> _recoverExpiredAnonymousSession() async {
+    final previousUserId = userId?.trim() ?? '';
+    if (!isIncognitoMode || previousUserId.isEmpty) {
+      await markStoredSessionExpired();
+      return false;
+    }
+
+    sessionRecoveryState = SessionRecoveryState.recovering;
+    notifyListeners();
+
+    try {
+      final response = await serviceAgent.signInIncognito().timeout(
+        _authorizationCheckTimeout,
+      );
+      if (response.statusCode != 200 || response.body.trim().isEmpty) {
+        await markStoredSessionExpired();
+        return false;
+      }
+
+      final responseJson = json.decode(response.body);
+      if (responseJson is! Map<String, dynamic>) {
+        await markStoredSessionExpired();
+        return false;
+      }
+
+      final nextToken = '${responseJson['access_token'] ?? ''}'.trim();
+      final nextRefreshToken = '${responseJson['refresh_token'] ?? ''}'.trim();
+      final nextUserId = '${responseJson['userId'] ?? ''}'.trim();
+      final nextUserName = '${responseJson['username'] ?? 'Incognito'}'.trim();
+      if (nextToken.isEmpty ||
+          nextRefreshToken.isEmpty ||
+          nextUserId.isEmpty ||
+          nextUserId == previousUserId) {
+        await markStoredSessionExpired();
+        return false;
+      }
+
+      await monetization.beginEntitlementRefresh();
+      token = nextToken;
+      refreshToken = nextRefreshToken;
+      userId = nextUserId;
+      userName = nextUserName;
+      user = null;
+      isSignedInWithGoogle = false;
+      isIncognitoMode = true;
+      isUserAuthorizedOrInIncognitoMode = true;
+      ServiceAgent.resetAuthorizationRecovery();
+
+      await Future.wait([
+        storage.write(key: 'token', value: nextToken),
+        storage.write(key: 'refreshToken', value: nextRefreshToken),
+        storage.write(key: 'userId', value: nextUserId),
+        storage.write(key: 'userName', value: nextUserName),
+        storage.write(key: 'isSignedInWithGoogle', value: 'false'),
+        storage.write(key: 'isIncognitoMode', value: 'true'),
+      ]);
+      await ProductAnalytics.instance.clearAuthenticatedUser();
+      await _anonymousSessionMigration?.call(previousUserId, nextUserId);
+      await _persistLaunchSnapshot();
+
+      sessionRecoveryState = SessionRecoveryState.recovered;
+      notifyListeners();
+
+      unawaited(_refreshStoredUserProfile(nextUserId));
+      if (_lifetimePremiumStoreVerified || premiumPurchasedIncognito) {
+        await _synchronizeCachedEntitlement();
+        unawaited(_synchronizeLifetimePremiumWithBackend(nextUserId));
+      }
+      return true;
+    } on TimeoutException catch (error) {
+      debugPrint('Guest session recovery timed out: $error');
+    } catch (error) {
+      debugPrint('Guest session recovery failed: $error');
+    }
+
+    await markStoredSessionExpired();
+    return false;
+  }
+
+  Future<void> markStoredSessionExpired() async {
+    sessionRecoveryState = SessionRecoveryState.expired;
+    notifyListeners();
   }
 
   void setAppIsLoaded(bool value) {
@@ -407,12 +585,16 @@ class UserState with ChangeNotifier {
     notifyListeners();
 
     await storage.write(
-        key: 'isIncognitoMode', value: isIncognitoMode.toString());
+      key: 'isIncognitoMode',
+      value: isIncognitoMode.toString(),
+    );
     await _persistLaunchSnapshot();
   }
 
   Future<void> processLoginResponse(
-      String response, bool isSignedInWithThirdPartyServices) async {
+    String response,
+    bool isSignedInWithThirdPartyServices,
+  ) async {
     var responseJson = json.decode(response);
     var accessToken = responseJson['access_token'];
     var refreshToken = responseJson['refresh_token'];
@@ -424,10 +606,18 @@ class UserState with ChangeNotifier {
 
     await monetization.beginEntitlementRefresh();
     isIncognitoMode = false;
-    await setInitialUserData(accessToken, refreshToken, userId, userName,
-        isSignedInWithThirdPartyServices, showTutorial);
+    await setInitialUserData(
+      accessToken,
+      refreshToken,
+      userId,
+      userName,
+      isSignedInWithThirdPartyServices,
+      showTutorial,
+    );
     await storage.write(
-        key: 'isIncognitoMode', value: isIncognitoMode.toString());
+      key: 'isIncognitoMode',
+      value: isIncognitoMode.toString(),
+    );
     await ProductAnalytics.instance.setAuthenticatedUser(userId);
     await _persistLaunchSnapshot();
 
@@ -446,10 +636,7 @@ class UserState with ChangeNotifier {
 
     if (preserveLifetimePremium) {
       _lifetimePremiumStoreVerified = true;
-      await storage.write(
-        key: lifetimePremiumStoreVerifiedKey,
-        value: 'true',
-      );
+      await storage.write(key: lifetimePremiumStoreVerifiedKey, value: 'true');
       await setPremium(true);
       unawaited(_synchronizeLifetimePremiumWithBackend('$userId'));
     }
@@ -521,6 +708,8 @@ class UserState with ChangeNotifier {
   Future<void> setTokens(String accessToken, String refreshToken) async {
     token = accessToken;
     this.refreshToken = refreshToken;
+    sessionRecoveryState = SessionRecoveryState.idle;
+    ServiceAgent.resetAuthorizationRecovery();
 
     await storage.write(key: 'token', value: token);
     await storage.write(key: 'refreshToken', value: refreshToken);
@@ -528,12 +717,13 @@ class UserState with ChangeNotifier {
   }
 
   Future<void> setInitialUserData(
-      String token,
-      String refreshToken,
-      String userId,
-      String userName,
-      bool isSignedInWithGoogle,
-      bool showTutorial) async {
+    String token,
+    String refreshToken,
+    String userId,
+    String userName,
+    bool isSignedInWithGoogle,
+    bool showTutorial,
+  ) async {
     this.token = token;
     this.refreshToken = refreshToken;
     this.userId = userId;
@@ -541,6 +731,8 @@ class UserState with ChangeNotifier {
     isUserAuthorizedOrInIncognitoMode = true;
     this.isSignedInWithGoogle = isSignedInWithGoogle;
     this.showTutorial = showTutorial;
+    sessionRecoveryState = SessionRecoveryState.idle;
+    ServiceAgent.resetAuthorizationRecovery();
 
     notifyListeners();
 
@@ -549,7 +741,9 @@ class UserState with ChangeNotifier {
     await storage.write(key: 'userName', value: userName);
     await storage.write(key: 'refreshToken', value: refreshToken);
     await storage.write(
-        key: 'isSignedInWithGoogle', value: isSignedInWithGoogle.toString());
+      key: 'isSignedInWithGoogle',
+      value: isSignedInWithGoogle.toString(),
+    );
     await _persistLaunchSnapshot();
   }
 
@@ -580,9 +774,9 @@ class UserState with ChangeNotifier {
   Future<void> _verifyAuthorizationInBackground() async {
     final requestedUserId = userId;
     try {
-      final response = await serviceAgent
-          .checkAuthorization()
-          .timeout(_authorizationCheckTimeout);
+      final response = await serviceAgent.checkAuthorization().timeout(
+        _authorizationCheckTimeout,
+      );
       if (response.statusCode != 200) {
         debugPrint(
           'Stored session verification returned ${response.statusCode}; '
@@ -637,7 +831,8 @@ class UserState with ChangeNotifier {
 
   Future<void> _synchronizeCachedEntitlement() {
     final hasIdentity = _hasStoredCredentials();
-    final cachedPremium = _lifetimePremiumStoreVerified ||
+    final cachedPremium =
+        _lifetimePremiumStoreVerified ||
         user?.premiumPurchased == true ||
         (isIncognitoMode && premiumPurchasedIncognito);
     final isResolved = hasIdentity && (isIncognitoMode || user != null);
@@ -675,9 +870,18 @@ class UserState with ChangeNotifier {
     }
     try {
       final response = await serviceAgent
-          .setUserPremiumPurchased(expectedUserId, true)
+          .getUserInfo(expectedUserId)
           .timeout(_authorizationCheckTimeout);
-      return response.statusCode >= 200 && response.statusCode < 300;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return false;
+      }
+      final refreshed = User.fromJson(jsonDecode(response.body));
+      if (!refreshed.premiumPurchased) {
+        return false;
+      }
+      user = refreshed;
+      await setPremium(true);
+      return true;
     } catch (error) {
       debugPrint('Lifetime Premium backend sync deferred: $error');
       return false;
@@ -730,15 +934,17 @@ class UserState with ChangeNotifier {
       ),
     );
 
-    _snapshotWrite = _snapshotWrite.catchError((error) {
-      debugPrint('Previous launch snapshot write failed: $error');
-    }).then((_) async {
-      try {
-        await storage.write(key: launchSnapshotKey, value: encodedSnapshot);
-      } catch (error) {
-        debugPrint('Launch snapshot persistence failed: $error');
-      }
-    });
+    _snapshotWrite = _snapshotWrite
+        .catchError((error) {
+          debugPrint('Previous launch snapshot write failed: $error');
+        })
+        .then((_) async {
+          try {
+            await storage.write(key: launchSnapshotKey, value: encodedSnapshot);
+          } catch (error) {
+            debugPrint('Launch snapshot persistence failed: $error');
+          }
+        });
 
     return _snapshotWrite;
   }

@@ -576,6 +576,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('timeout retry reuses the original idempotency UUID', (
+    tester,
+  ) async {
+    final states = await _testStates();
+    final service = _FakeRecommendationService(
+      delays: const [Duration(milliseconds: 200), Duration.zero],
+      response: _session([_movie(id: 'retry-pick', title: 'Retry Pick')]),
+    );
+
+    await _pumpRecommendations(
+      tester,
+      states,
+      service: service,
+      generationTimeout: const Duration(milliseconds: 40),
+    );
+
+    await tester.tap(find.text('Start Discovery'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Retry'), findsOneWidget);
+
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(service.calls, hasLength(2));
+    expect(service.calls[0].idempotencyKey, service.calls[1].idempotencyKey);
+    expect(service.calls[0].idempotencyKey, isNotEmpty);
+    expect(find.text('Retry Pick'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('legacy numeric recommendation never renders false precision', (
     tester,
   ) async {
@@ -857,6 +888,11 @@ void main() {
       states,
       service: _FakeRecommendationService(response: _emptySession()),
     );
+    ScaffoldMessenger.of(
+      tester.element(find.byType(RecommendationsPage)),
+    ).hideCurrentSnackBar();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Start Discovery'));
     await tester.tap(find.text('Start Discovery'));
     await tester.pumpAndSettle();
 
@@ -889,7 +925,11 @@ void main() {
     expect(find.text('Open saved decks'), findsNothing);
     expect(find.text('Watch ad for another deck'), findsOneWidget);
     expect(
-      tester.widget<FilledButton>(find.byKey(const Key('recommendation-primary-command'))).onPressed,
+      tester
+          .widget<FilledButton>(
+            find.byKey(const Key('recommendation-primary-command')),
+          )
+          .onPressed,
       isNull,
     );
     expect(find.text('Rate more'), findsNothing);
@@ -1041,17 +1081,17 @@ void main() {
     await tester.tap(find.text('Start Discovery'));
     await tester.pumpAndSettle();
     expect(find.text('Cached Pick'), findsOneWidget);
-    expect(find.text('Saved deck'), findsOneWidget);
+    expect(find.textContaining('Saved deck · '), findsOneWidget);
     expect(
-      find.textContaining('Balanced movie recommendations'),
+      find.bySemanticsLabel(RegExp('Saved deck. Balanced movie recommendations')),
       findsOneWidget,
     );
     expect(find.textContaining('Dec 31, 6:30 PM'), findsOneWidget);
     expect(find.text('More recommendations'), findsNothing);
-    expect(find.text('Watch ad for another deck'), findsOneWidget);
+    expect(find.text('Watch ad'), findsOneWidget);
     expect(states.user.aiRequestsCount, 2);
 
-    await tester.tap(find.text('Watch ad for another deck'));
+    await tester.tap(find.text('Watch ad'));
     await tester.pumpAndSettle();
     expect(find.text('More recommendations'), findsOneWidget);
 
@@ -1060,7 +1100,7 @@ void main() {
     expect(service.calls, hasLength(1));
     await tester.tap(find.text('Not now'));
     await tester.pumpAndSettle();
-    expect(find.text('Watch ad for another deck'), findsNothing);
+    expect(find.text('Watch ad'), findsNothing);
     expect(find.text('Refresh Deck'), findsOneWidget);
     expect(service.calls, hasLength(1));
     expect(find.text('Cached Pick'), findsOneWidget);
@@ -1741,6 +1781,7 @@ class _FakeRecommendationService extends ServiceAgent {
     MovieType movieType,
     RecommendationDiscoveryLevel discoveryLevel,
     int pageSize, {
+    required String idempotencyKey,
     String? previousSessionId,
     Iterable<String> excludedMovieIds = const [],
   }) async {
@@ -1749,6 +1790,7 @@ class _FakeRecommendationService extends ServiceAgent {
       _CreateDiscoveryCall(
         movieType: movieType,
         discoveryLevel: discoveryLevel,
+        idempotencyKey: idempotencyKey,
         previousSessionId: previousSessionId,
         excludedMovieIds: excludedMovieIds.toSet(),
       ),
@@ -1816,12 +1858,14 @@ class _RateMovieCall {
 class _CreateDiscoveryCall {
   final MovieType movieType;
   final RecommendationDiscoveryLevel discoveryLevel;
+  final String idempotencyKey;
   final String? previousSessionId;
   final Set<String> excludedMovieIds;
 
   const _CreateDiscoveryCall({
     required this.movieType,
     required this.discoveryLevel,
+    required this.idempotencyKey,
     required this.previousSessionId,
     required this.excludedMovieIds,
   });
@@ -1968,6 +2012,8 @@ class _RecommendationRewardedInventory implements RewardedInventoryGateway {
   @override
   Future<RewardedShowResult> show({
     required AuthoritativeRewardSink onReward,
+    String? ssvUserId,
+    String? ssvCustomData,
   }) async {
     _set(ManagedAdState.showing);
     onReward(

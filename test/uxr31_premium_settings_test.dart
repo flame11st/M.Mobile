@@ -31,11 +31,11 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Using MovieDiary without an account'), findsOneWidget);
+    expect(find.text('Guest profile'), findsOneWidget);
     expect(find.text('Trying MovieDiary first'), findsNothing);
     expect(
       find.text(
-        'Ratings, Watchlist, and Viewed stay with this guest profile on this device. Sign in to sync them with your account.',
+        'Your library is on this device. Sign in to sync it.',
       ),
       findsOneWidget,
     );
@@ -68,7 +68,7 @@ void main() {
     expect(find.text('Premium active'), findsOneWidget);
     expect(find.byKey(const Key('settingsPremiumAction')), findsNothing);
     expect(find.byKey(const Key('restorePurchasesCard')), findsNothing);
-    expect(find.text('View plans'), findsNothing);
+    expect(find.text('View Premium'), findsNothing);
     expect(find.byKey(const Key('settingsAdPrivacyCard')), findsOneWidget);
     expect(find.byKey(const Key('settingsAdPrivacyAction')), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -249,7 +249,14 @@ void main() {
     await tester.pumpWidget(_app(states, home: Premium(store: store)));
     await tester.pumpAndSettle();
 
-    store.emit(const PremiumPurchaseUpdate(PremiumPurchaseStatus.purchased));
+    store.emit(
+      const PremiumPurchaseUpdate(
+        PremiumPurchaseStatus.purchased,
+        platform: 'google_play',
+        productId: 'premium_purchase',
+        verificationData: 'signed-token',
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(states.user.isPremium, isTrue);
@@ -287,10 +294,13 @@ class _PremiumSyncServiceAgent extends ServiceAgent {
   final List<String> syncUserIds = [];
 
   @override
-  Future<http.Response> setUserPremiumPurchased(
-    String userId,
-    bool value,
-  ) async {
+  Future<http.Response> verifyPremiumPurchase({
+    required String userId,
+    required String platform,
+    required String productId,
+    required String verificationData,
+    String? purchaseId,
+  }) async {
     syncUserIds.add(userId);
     return http.Response('', 204);
   }
@@ -381,13 +391,16 @@ class _FakePremiumStore implements PremiumStore {
   Future<PremiumStoreProduct?> loadPremiumProduct() async => product;
 
   @override
-  Future<bool> purchase(PremiumStoreProduct product) async {
+  Future<bool> purchase(
+    PremiumStoreProduct product, {
+    String? applicationUserName,
+  }) async {
     purchaseCalls++;
     return true;
   }
 
   @override
-  Future<void> restorePurchases() async {}
+  Future<void> restorePurchases({String? applicationUserName}) async {}
 
   void emit(PremiumPurchaseUpdate update) => _updates.add(update);
 

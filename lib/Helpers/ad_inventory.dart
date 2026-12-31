@@ -15,13 +15,7 @@ enum ManagedAdState {
   disposed,
 }
 
-enum AdPrepareResult {
-  started,
-  alreadyLoading,
-  ready,
-  unavailable,
-  disposed,
-}
+enum AdPrepareResult { started, alreadyLoading, ready, unavailable, disposed }
 
 enum RewardedShowResult { started, unavailable }
 
@@ -44,9 +38,9 @@ class ManagedAdSnapshot {
   });
 
   const ManagedAdSnapshot.idle()
-      : state = ManagedAdState.idle,
-        loadAttempts = 0,
-        failureCode = null;
+    : state = ManagedAdState.idle,
+      loadAttempts = 0,
+      failureCode = null;
 
   final ManagedAdState state;
   final int loadAttempts;
@@ -133,7 +127,11 @@ abstract interface class NativeAdResource {
 }
 
 abstract interface class RewardedAdResource {
-  Future<void> show(RewardedAdProviderCallbacks callbacks);
+  Future<void> show(
+    RewardedAdProviderCallbacks callbacks, {
+    String? ssvUserId,
+    String? ssvCustomData,
+  });
 
   Future<void> dispose();
 }
@@ -165,9 +163,7 @@ class UnavailableAdInventoryProvider implements AdInventoryProvider {
   final String reason;
 
   @override
-  Future<NativeAdResource> loadNative(
-    NativeAdProviderCallbacks callbacks,
-  ) =>
+  Future<NativeAdResource> loadNative(NativeAdProviderCallbacks callbacks) =>
       Future.error(AdInventoryException(reason));
 
   @override
@@ -218,12 +214,12 @@ class AdInventoryCoordinator {
     AdInventoryIdFactory? idFactory,
     AdInventoryEventSink? onEvent,
     VoidCallback? onChanged,
-  })  : _provider = provider,
-        _retryPolicy = retryPolicy,
-        _delay = delay,
-        _idFactory = idFactory,
-        _onEvent = onEvent,
-        _onChanged = onChanged;
+  }) : _provider = provider,
+       _retryPolicy = retryPolicy,
+       _delay = delay,
+       _idFactory = idFactory,
+       _onEvent = onEvent,
+       _onChanged = onChanged;
 
   final AdInventoryProvider _provider;
   final AdInventoryRetryPolicy _retryPolicy;
@@ -369,6 +365,8 @@ class AdInventoryCoordinator {
 
   Future<RewardedShowResult> showRewarded({
     required AuthoritativeRewardSink onReward,
+    String? ssvUserId,
+    String? ssvCustomData,
   }) async {
     if (_disposed || !_canPrepare || !_rewarded.isReady) {
       return RewardedShowResult.unavailable;
@@ -477,6 +475,8 @@ class AdInventoryCoordinator {
           onFailure: (code) =>
               unawaited(finish(failed: true, failureCode: code)),
         ),
+        ssvUserId: ssvUserId,
+        ssvCustomData: ssvCustomData,
       );
       return RewardedShowResult.started;
     } catch (error) {

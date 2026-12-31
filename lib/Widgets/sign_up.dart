@@ -266,13 +266,11 @@ class SignUpState extends State<SignUp> {
                       confirmPasswordField,
                       const SizedBox(height: 18),
                       signUpButton,
-                      if (!signUpButtonActive) ...[
+                      if (!signUpButtonActive && hasStartedProfile) ...[
                         const SizedBox(height: 12),
-                        Text(
-                          hasStartedProfile
-                              ? 'Finish all fields with a valid email and matching passwords to continue.'
-                              : 'Add your details to create and sync your MovieDiary account.',
-                          style: const TextStyle(
+                        const Text(
+                          'Finish all fields with a valid email and matching passwords to continue.',
+                          style: TextStyle(
                             color: Md3Colors.muted,
                             fontSize: 12,
                             height: 1.35,

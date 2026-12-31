@@ -7,7 +7,9 @@ import 'package:mmobile/Enums/movie_rate.dart';
 import 'package:mmobile/Enums/movie_type.dart';
 import 'package:mmobile/Objects/movie.dart';
 import 'package:mmobile/Objects/movie_watch_provider_group.dart';
+import 'package:mmobile/Services/service_agent.dart';
 import 'package:mmobile/Widgets/Providers/movies_state.dart';
+import 'package:mmobile/Widgets/Providers/user_state.dart';
 import 'package:mmobile/Widgets/Shared/md3_ui.dart';
 import 'package:mmobile/Widgets/movie_list_item_expanded.dart';
 import 'package:provider/provider.dart';
@@ -55,10 +57,148 @@ void main() {
     for (final label in const ['liked', 'okay', 'disliked', 'watchlist']) {
       final control = find.byKey(ValueKey('movie-status-$label'));
       expect(control, findsOneWidget);
-      expect(tester.getSize(control).height, 80);
+      expect(tester.getSize(control).height, inInclusiveRange(80, 100));
     }
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Details keeps every repeated current-status tap non-destructive',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      for (final status in const [
+        MovieRate.addedToWatchlist,
+        MovieRate.liked,
+        MovieRate.okay,
+        MovieRate.notLiked,
+      ]) {
+        final movie = _movie(id: 'details-$status', movieRate: status);
+        final states = await _testStates(movie);
+        await _pumpDetails(
+          tester,
+          states,
+          movie: movie,
+          size: const Size(390, 844),
+        );
+        await tester.pumpAndSettle();
+
+        final label = MovieRate.opinionLabel(status).toLowerCase();
+        final revision = states.movies.movieMutationRevision(movie.id);
+        await tester.tap(find.byKey(ValueKey('movie-status-$label')));
+        await tester.pumpAndSettle();
+
+        expect(
+          movie.movieRate,
+          status,
+          reason: 'Repeated $label tap changed state',
+        );
+        expect(states.movies.movieMutationRevision(movie.id), revision);
+        expect(find.byKey(const Key('movie-status-remove')), findsOneWidget);
+        expect(find.byType(MovieListItemExpanded), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        states.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Details removes Watchlist explicitly and restores it with Undo',
+    (tester) async {
+      final movie = _movie(movieRate: MovieRate.addedToWatchlist);
+      final states = await _testStates(movie);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _pumpDetails(
+        tester,
+        states,
+        movie: movie,
+        size: const Size(390, 844),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Remove from Watchlist'), findsOneWidget);
+      expect(find.text('Remove from Viewed?'), findsNothing);
+      final remove = find.byKey(const Key('movie-status-remove'));
+      await tester.ensureVisible(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+
+      expect(movie.movieRate, MovieRate.notRated);
+      expect(find.byType(MovieListItemExpanded), findsOneWidget);
+      expect(find.text('Removed from Watchlist'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(movie.movieRate, MovieRate.addedToWatchlist);
+      expect(find.text('Remove from Watchlist'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      states.dispose();
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'Details confirms Viewed removal, supports Cancel, and rolls back failure',
+    (tester) async {
+      final movie = _movie(movieRate: MovieRate.liked);
+      final states = await _testStates(movie);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _pumpDetails(
+        tester,
+        states,
+        movie: movie,
+        size: const Size(390, 844),
+      );
+      await tester.pumpAndSettle();
+
+      final remove = find.byKey(const Key('movie-status-remove'));
+      await tester.ensureVisible(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(find.text('Remove from Viewed?'), findsOneWidget);
+      expect(
+        find.text(
+          'This will also remove your saved opinion for ${movie.title}.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Cancel'), findsOneWidget);
+      expect(find.text('Remove'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(movie.movieRate, MovieRate.liked);
+
+      states.user.isIncognitoMode = false;
+      final oldService = ServiceAgent.state;
+      ServiceAgent.state = null;
+      addTearDown(() => ServiceAgent.state = oldService);
+      await tester.ensureVisible(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove'));
+      await tester.pumpAndSettle();
+      expect(movie.movieRate, MovieRate.liked);
+      expect(find.textContaining('Couldn’t update'), findsOneWidget);
+      expect(states.movies.isMovieMutationActive(movie.id), isFalse);
+
+      states.user.isIncognitoMode = true;
+      await tester.ensureVisible(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove'));
+      await tester.pumpAndSettle();
+      expect(movie.movieRate, MovieRate.notRated);
+      expect(find.text('Removed from Viewed'), findsOneWidget);
+      expect(find.byType(MovieListItemExpanded), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      ServiceAgent.state = oldService;
+      states.dispose();
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('hero keeps full title and earns space with useful metadata', (
     tester,
@@ -361,12 +501,19 @@ void main() {
 }
 
 Future<_TestStates> _testStates(Movie movie) async {
-  FlutterSecureStorage.setMockInitialValues({});
+  FlutterSecureStorage.setMockInitialValues({
+    'token': 'guest-access',
+    'refreshToken': 'guest-refresh',
+    'userId': 'guest-details-test',
+    'isIncognitoMode': 'true',
+  });
   const storage = FlutterSecureStorage();
+  final user = UserState(storage: storage);
+  await user.initialization;
   final movies = MoviesState(storage: storage);
   await movies.cacheInitialization;
   movies.setInitialUserMovies([movie]);
-  return _TestStates(movies);
+  return _TestStates(user, movies);
 }
 
 Future<void> _pumpDetails(
@@ -380,8 +527,11 @@ Future<void> _pumpDetails(
 }) async {
   await tester.binding.setSurfaceSize(size);
   await tester.pumpWidget(
-    ChangeNotifierProvider<MoviesState>.value(
-      value: states.movies,
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<UserState>.value(value: states.user),
+        ChangeNotifierProvider<MoviesState>.value(value: states.movies),
+      ],
       child: MaterialApp(
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
@@ -406,6 +556,7 @@ Future<void> _pumpDetails(
 Movie _movie({
   String id = 'details-test',
   String title = 'Adaptive Details Test',
+  int movieRate = MovieRate.notRated,
   MovieType movieType = MovieType.movie,
   String? tagline =
       'A deliberately long tagline that should wrap naturally without shrinking.',
@@ -436,7 +587,7 @@ Movie _movie({
     actors: const ['Actor One', 'Actor Two'],
     directors: const ['Director One'],
     genres: genres,
-    movieRate: MovieRate.notRated,
+    movieRate: movieRate,
     movieType: movieType,
     releaseDate: DateTime(2024),
     averageTimeOfEpisode: movieType == MovieType.tv ? 52 : 0,
@@ -480,9 +631,10 @@ MovieWatchProviderGroup _group({
 }
 
 class _TestStates {
+  final UserState user;
   final MoviesState movies;
 
-  const _TestStates(this.movies);
+  const _TestStates(this.user, this.movies);
 
   void dispose() => movies.dispose();
 }

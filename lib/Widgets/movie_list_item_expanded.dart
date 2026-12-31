@@ -122,7 +122,7 @@ class MovieListItemExpandedState extends State<MovieListItemExpanded> {
         backgroundColor: Md3Colors.background,
         foregroundColor: Md3Colors.text,
         elevation: 0,
-        title: Text(movie.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: const Text('Details'),
       ),
       body: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
@@ -329,24 +329,16 @@ class MovieListItemExpandedState extends State<MovieListItemExpanded> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 10,
-            runSpacing: 8,
-            children: [
-              if (hasStatus) Md3OpinionBadge(movieRate: movie.movieRate),
-              Text(
-                title,
-                style: const TextStyle(
-                  color: Md3Colors.text,
-                  fontSize: 18,
-                  height: 24 / 18,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ],
+          Text(
+            title,
+            style: const TextStyle(
+              color: Md3Colors.text,
+              fontSize: 18,
+              height: 24 / 18,
+              fontWeight: FontWeight.w900,
+            ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Text(
             detail,
             style: const TextStyle(
@@ -356,7 +348,7 @@ class MovieListItemExpandedState extends State<MovieListItemExpanded> {
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           MovieRateButtons(
             movie: movie,
             fromSearch: widget.fromSearch,
@@ -419,6 +411,7 @@ class MovieListItemExpandedState extends State<MovieListItemExpanded> {
     }
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: groupedEntries.entries
           .map((entry) => buildProviderRow(context, entry.key, entry.value))
           .toList(),

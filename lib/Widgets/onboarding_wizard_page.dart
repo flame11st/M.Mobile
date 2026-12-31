@@ -14,7 +14,7 @@ import 'package:mmobile/Widgets/Providers/movies_state.dart';
 import 'package:mmobile/Widgets/Providers/user_state.dart';
 import 'package:mmobile/Widgets/Shared/md3_ui.dart';
 import 'package:mmobile/Widgets/Shared/m_snack_bar.dart';
-import 'package:mmobile/Widgets/Login.dart';
+import 'package:mmobile/Widgets/login.dart';
 import 'package:mmobile/Widgets/movies_list_page.dart';
 import 'package:mmobile/Widgets/recommendations_page.dart';
 import 'package:mmobile/Widgets/search_page.dart';
@@ -131,7 +131,6 @@ class _OnboardingWizardPageState extends State<OnboardingWizardPage> {
     return _buildRatingStep(
       candidates.first,
       _isContinuous ? ratedCount : profileCount,
-      candidates.length,
     );
   }
 
@@ -338,7 +337,7 @@ class _OnboardingWizardPageState extends State<OnboardingWizardPage> {
     );
   }
 
-  Widget _buildRatingStep(Movie movie, int profileCount, int remaining) {
+  Widget _buildRatingStep(Movie movie, int profileCount) {
     final moviesState = Provider.of<MoviesState>(context, listen: false);
     final sourceLabel = _starterSourceLabel(movie, moviesState);
     final viewportWidth = MediaQuery.sizeOf(context).width;
@@ -474,12 +473,10 @@ class _OnboardingWizardPageState extends State<OnboardingWizardPage> {
                               ),
                             ),
                           ],
-                          Text(
-                            key: const Key('rating-later-footer'),
-                            remaining <= 1
-                                ? 'You can change your rating later'
-                                : '$remaining choices ready. You can change your rating later.',
-                            style: const TextStyle(
+                          const Text(
+                            key: Key('rating-later-footer'),
+                            'You can change your rating later.',
+                            style: TextStyle(
                               color: Md3Colors.muted,
                               fontSize: 13,
                               height: 1.38,
@@ -738,7 +735,7 @@ class _OnboardingWizardPageState extends State<OnboardingWizardPage> {
                         const SizedBox(height: 16),
                         Text(
                           profileCount >= targetRatings
-                              ? 'Taste profile ready'
+                              ? 'Recommendations unlocked'
                               : 'Your taste profile has started',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
@@ -752,7 +749,7 @@ class _OnboardingWizardPageState extends State<OnboardingWizardPage> {
                         Text(
                           deckEmpty
                               ? 'No more starter movies are available right now. You can keep building your profile from Discover.'
-                              : 'We have enough ratings to generate better recommendations.',
+                              : 'Your ratings can now guide your first picks.',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             color: Md3Colors.muted,
@@ -1654,9 +1651,10 @@ class _OnboardingWizardPageState extends State<OnboardingWizardPage> {
           throw const FormatException('Rating candidate response was invalid.');
         }
 
-        final movies = decodedBody
-            .map((model) => Movie.fromJson(Map<String, dynamic>.from(model)))
-            .toList();
+        final movies = Movie.parseList(
+          decodedBody,
+          source: 'Rating candidate refresh',
+        );
         moviesState.setStarterDeckMovies(movies);
         return;
       }
@@ -1669,9 +1667,10 @@ class _OnboardingWizardPageState extends State<OnboardingWizardPage> {
         throw const FormatException('Starter movie list response was invalid.');
       }
 
-      final moviesLists = decodedBody.map((model) {
-        return MoviesList.fromJson(json.decode(model));
-      }).toList();
+      final moviesLists = MoviesList.parseList(
+        decodedBody,
+        source: 'Onboarding starter lists',
+      );
 
       if (userState.isIncognitoMode) {
         await moviesState.setInitialMoviesListsIncognito(moviesLists);

@@ -169,9 +169,7 @@ class _ManagedNativeAdPlacementState extends State<ManagedNativeAdPlacement> {
         }
         return MdNativeAdSurface(
           resource: resource,
-          providerViewHeight: widget.surface == MonetizationSurface.discover
-              ? 90
-              : null,
+
           margin:
               widget.margin ??
               const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

@@ -291,7 +291,7 @@ class _RewardedStateNotice extends StatelessWidget {
         ),
       RewardedAllowanceFlowState.loading => (
           Icons.hourglass_top_rounded,
-          'Checking for an ad. You can choose Premium or come back later without waiting.',
+          'You can choose Premium or come back later.',
           Md3Colors.primary,
           Md3Colors.primarySoft,
         ),

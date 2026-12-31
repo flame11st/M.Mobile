@@ -11,7 +11,7 @@ import 'package:mmobile/Services/service_agent.dart';
 import 'package:mmobile/Services/ad_privacy_consent.dart';
 import 'package:mmobile/Variables/validators.dart';
 import 'package:mmobile/Variables/variables.dart';
-import 'package:mmobile/Widgets/Login.dart';
+import 'package:mmobile/Widgets/login.dart';
 import 'package:mmobile/Widgets/Shared/m_dialog.dart';
 import 'package:mmobile/Widgets/Shared/m_snack_bar.dart';
 import 'package:mmobile/Widgets/Shared/md3_ui.dart';
@@ -589,7 +589,7 @@ class SettingsState extends State<Settings> {
       final decodedMovies = json.decode(moviesResponse.body);
       if (decodedMovies is Iterable) {
         await moviesState.setUserMovies(
-          decodedMovies.map((model) => Movie.fromJson(model)).toList(),
+          Movie.parseList(decodedMovies, source: 'Merged account library'),
         );
       }
     }
@@ -599,13 +599,10 @@ class SettingsState extends State<Settings> {
         listsResponse.body.trim().isNotEmpty) {
       final decodedLists = json.decode(listsResponse.body);
       if (decodedLists is Iterable) {
-        final lists = <MoviesList>[];
-        for (final model in decodedLists) {
-          final listModel = model is String ? json.decode(model) : model;
-          if (listModel is Map<String, dynamic>) {
-            lists.add(MoviesList.fromJson(listModel));
-          }
-        }
+        final lists = MoviesList.parseList(
+          decodedLists,
+          source: 'Merged account lists',
+        );
         await moviesState.setInitialMoviesLists(lists);
       }
     }
@@ -719,7 +716,7 @@ class SettingsState extends State<Settings> {
                   children: [
                     Text(
                       userState.isIncognitoMode
-                          ? 'Using MovieDiary without an account'
+                          ? 'Guest profile'
                           : 'Signed in${userState.user != null && userState.user!.name.isNotEmpty ? ' as ${userState.user!.name}' : ''}',
                       style: const TextStyle(
                         color: Md3Colors.text,
@@ -731,7 +728,7 @@ class SettingsState extends State<Settings> {
                     const SizedBox(height: 6),
                     Text(
                       userState.isIncognitoMode
-                          ? 'Ratings, Watchlist, and Viewed stay with this guest profile on this device. Sign in to sync them with your account.'
+                          ? 'Your library is on this device. Sign in to sync it.'
                           : (userState.user?.email.isNotEmpty ?? false)
                           ? userState.user!.email
                           : 'Your MovieDiary account is active on this device.',
@@ -914,7 +911,7 @@ class SettingsState extends State<Settings> {
             width: useTrailingButton ? 124 : double.infinity,
             child: _buildTonalButton(
               context: context,
-              text: 'View plans',
+              text: 'View Premium',
               onPressed: () {
                 Navigator.of(
                   context,
@@ -957,17 +954,17 @@ class SettingsState extends State<Settings> {
               fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: Md3Spacing.x4),
-          Text(
-            userMoviesCount == 0
-                ? 'Start building your MovieDiary by saving titles to Watchlist or rating movies you have seen.'
-                : 'A quick snapshot of your MovieDiary progress.',
-            style: const TextStyle(
-              color: Md3Colors.muted,
-              fontSize: 13,
-              height: 1.35,
+          if (userMoviesCount == 0) ...[
+            const SizedBox(height: Md3Spacing.x4),
+            const Text(
+              'Save a title to Watchlist or rate a movie to get started.',
+              style: TextStyle(
+                color: Md3Colors.muted,
+                fontSize: 13,
+                height: 1.35,
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 16),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -1018,49 +1015,6 @@ class SettingsState extends State<Settings> {
               );
             },
           ),
-          if (userMoviesCount > 0) ...[
-            const SizedBox(height: 14),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                label: const Text('Clear library'),
-                style: TextButton.styleFrom(
-                  foregroundColor: Md3Colors.destructive,
-                  textStyle: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                  ),
-                ),
-                onPressed: () async {
-                  final cleared = await showMd3ConfirmationDialog(
-                    context: context,
-                    title: 'Clear your library?',
-                    body:
-                        'This removes every rating and Watchlist item. This can’t be undone.',
-                    confirmLabel: 'Clear library',
-                    failureMessage:
-                        'Couldn’t clear your library. Check your connection and try again.',
-                    onConfirm: () async {
-                      if (!userState.isIncognitoMode) {
-                        await clearUserMovies(userState.userId!);
-                      }
-                    },
-                  );
-
-                  if (!cleared || !mounted) {
-                    return;
-                  }
-
-                  setState(() {
-                    userMoviesCount = 0;
-                  });
-                  await moviesState.clear();
-                  MSnackBar.showSnackBar('Library cleared.', true);
-                },
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -1274,6 +1228,49 @@ class SettingsState extends State<Settings> {
                       );
                     },
                   ),
+                  if (userMoviesCount > 0) ...[
+                    _buildSectionTitle('Manage library'),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                        label: const Text('Clear library'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Md3Colors.destructive,
+                          textStyle: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                        onPressed: () async {
+                          final cleared = await showMd3ConfirmationDialog(
+                            context: context,
+                            title: 'Clear your library?',
+                            body:
+                                'This removes every rating and Watchlist item. This can’t be undone.',
+                            confirmLabel: 'Clear library',
+                            failureMessage:
+                                'Couldn’t clear your library. Check your connection and try again.',
+                            onConfirm: () async {
+                              if (!userState.isIncognitoMode) {
+                                await clearUserMovies(userState.userId!);
+                              }
+                            },
+                          );
+
+                          if (!cleared || !mounted) {
+                            return;
+                          }
+
+                          setState(() {
+                            userMoviesCount = 0;
+                          });
+                          await moviesState.clear();
+                          MSnackBar.showSnackBar('Library cleared.', true);
+                        },
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

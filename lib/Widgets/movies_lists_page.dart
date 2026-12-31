@@ -316,13 +316,6 @@ class MoviesListsPageState extends State<MoviesListsPage>
     final duration = animationsDisabled
         ? Duration.zero
         : const Duration(milliseconds: 160);
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final guidanceHeight = textScale > 1.5
-        ? 240.0
-        : textScale > 1.15
-        ? 208.0
-        : 176.0;
-
     return AnimatedSwitcher(
       duration: duration,
       reverseDuration: duration,
@@ -333,76 +326,33 @@ class MoviesListsPageState extends State<MoviesListsPage>
       ),
       child: !showGeneralGuidance || _guidanceStateLoading
           ? const SizedBox.shrink(key: Key('general-intro-hidden'))
-          : SizedBox(
+          : Md3Card(
               key: const Key('general-intro'),
-              height: guidanceHeight,
-              child: Md3Card(
-                borderRadius: 20,
-                padding: const EdgeInsets.all(20),
-                child: Stack(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 36),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'GENERAL',
-                            maxLines: 1,
-                            style: TextStyle(
-                              color: Md3Colors.primary,
-                              fontSize: 12,
-                              height: 1.33,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.3,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Curated collections',
-                            maxLines: textScale > 1.5 ? 1 : 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Md3Colors.text,
-                              fontSize: 22,
-                              height: 1.23,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Explore staff picks, classics, and popular themes.',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Md3Colors.muted,
-                              fontSize: 15,
-                              height: 1.4,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
+              borderRadius: 20,
+              padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Browse curated collections.',
+                      style: TextStyle(
+                        color: Md3Colors.muted,
+                        fontSize: 15,
+                        height: 1.35,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
-                    Positioned(
-                      right: 0,
-                      top: 0,
-                      child: SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: IconButton(
-                          tooltip: 'Dismiss introduction',
-                          onPressed: dismissGeneralGuidance,
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            color: Md3Colors.muted,
-                            size: 20,
-                          ),
-                        ),
-                      ),
+                  ),
+                  IconButton(
+                    tooltip: 'Dismiss introduction',
+                    onPressed: dismissGeneralGuidance,
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: Md3Colors.muted,
+                      size: 20,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
     );
@@ -1190,29 +1140,14 @@ class _CreateListSheetState extends State<_CreateListSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Create personal list',
-                        style: TextStyle(
-                          color: Md3Colors.text,
-                          fontSize: 24,
-                          height: 1.21,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      SizedBox(height: 8),
-                      Text(
-                        'Give this collection a short, memorable name.',
-                        style: TextStyle(
-                          color: Md3Colors.muted,
-                          fontSize: 15,
-                          height: 1.4,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    'Create personal list',
+                    style: TextStyle(
+                      color: Md3Colors.text,
+                      fontSize: 24,
+                      height: 1.21,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),

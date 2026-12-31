@@ -1,6 +1,9 @@
 class UserTasteProfile {
   final bool isReady;
   final bool isGenerated;
+  final bool? aiGenerated;
+  final bool isLocalEstimate;
+  final bool refreshPending;
   final int ratingsCount;
   final List<String> favoriteGenres;
   final List<String> dislikedGenres;
@@ -21,6 +24,9 @@ class UserTasteProfile {
   const UserTasteProfile({
     required this.isReady,
     required this.isGenerated,
+    this.aiGenerated,
+    this.isLocalEstimate = false,
+    this.refreshPending = false,
     required this.ratingsCount,
     this.favoriteGenres = const [],
     this.dislikedGenres = const [],
@@ -51,6 +57,8 @@ class UserTasteProfile {
     return UserTasteProfile(
       isReady: json['isReady'] ?? false,
       isGenerated: json['isGenerated'] ?? false,
+      aiGenerated: json['aiGenerated'] as bool?,
+      refreshPending: json['refreshPending'] == true,
       ratingsCount: json['ratingsCount'] ?? 0,
       favoriteGenres: _readStrings(json['favoriteGenres']),
       dislikedGenres: _readStrings(json['dislikedGenres']),

@@ -454,7 +454,7 @@ class SearchPageState extends State<SearchPage> {
             fontWeight: FontWeight.w600,
           ),
           decoration: InputDecoration(
-            hintText: 'Search movies & TV',
+            hintText: 'Search movies and TV',
             hintStyle: const TextStyle(
               color: Md3Colors.muted,
               fontSize: 16,
@@ -545,11 +545,21 @@ class SearchPageState extends State<SearchPage> {
 
   Widget _buildLanding(double bottomPadding) {
     final sections = <Widget>[
+      if (_recentSearches.isNotEmpty) ...[
+        _SuggestionSection(
+          title: 'Recent searches',
+          body: 'Saved on this device.',
+          suggestions: _recentSearches,
+          icon: Icons.history_rounded,
+          onSelected: _selectSuggestion,
+        ),
+        const SizedBox(height: 24),
+      ],
       switch (_suggestionPhase) {
         _SuggestionPhase.loading => const _SuggestionLoading(),
         _SuggestionPhase.loaded => _SuggestionSection(
             title: 'Popular searches',
-            body: 'Trending successful title searches from the past 30 days.',
+            body: 'Popular over the last 30 days.',
             suggestions: _popularSearches,
             icon: Icons.trending_up_rounded,
             onSelected: _selectSuggestion,
@@ -561,7 +571,7 @@ class SearchPageState extends State<SearchPage> {
             key: const ValueKey('popular-suggestions-empty'),
             icon: Icons.trending_up_rounded,
             title: 'Popular searches are still building',
-            body: 'They’ll appear after more successful MovieDiary searches.',
+            body: 'Try searching for a movie or TV show.',
             actionLabel: 'Search a title',
             actionIcon: Icons.search_rounded,
             onAction: _focusNode.requestFocus,
@@ -578,20 +588,6 @@ class SearchPageState extends State<SearchPage> {
           ),
       },
     ];
-
-    if (_recentSearches.isNotEmpty) {
-      sections
-        ..add(const SizedBox(height: 24))
-        ..add(
-          _SuggestionSection(
-            title: 'Recent searches',
-            body: 'Successful title searches saved on this device.',
-            suggestions: _recentSearches,
-            icon: Icons.history_rounded,
-            onSelected: _selectSuggestion,
-          ),
-        );
-    }
 
     return ListView(
       key: const ValueKey('search-landing'),

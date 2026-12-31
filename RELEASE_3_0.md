@@ -11,9 +11,13 @@
 
 ## Release configuration
 
-- Production API traffic uses the configured remote base URL. The
-  `MOVIEDIARY_API_BASE_URL` compile-time override is for deliberate builds;
-  local cleartext traffic is permitted only by the Android debug manifest.
+- Production API traffic accepts only HTTPS on the exact allowlisted host
+  `mwebapi1.azurewebsites.net`. Missing, malformed, cleartext, or non-allowlisted
+  remote values fall back to the built-in
+  `https://mwebapi1.azurewebsites.net/api/` URL and surface a retryable notice.
+  The `MOVIEDIARY_API_BASE_URL` compile-time override accepts local cleartext
+  hosts only in debug builds; local cleartext traffic is permitted only by the
+  Android debug manifest.
 - Android signing must come from the ignored `android/key.properties` file or
   `MOVIEDIARY_ANDROID_STORE_FILE`, `MOVIEDIARY_ANDROID_STORE_PASSWORD`,
   `MOVIEDIARY_ANDROID_KEY_ALIAS`, and `MOVIEDIARY_ANDROID_KEY_PASSWORD`.
@@ -23,6 +27,13 @@
   remain a release-owner check.
 - Product analytics is server-stamped and environment/schema isolated. See
   the backend release inventory for the deployed API configuration.
+- Premium purchase and restore callbacks send only the store's server
+  verification payload to the authenticated API and do not enable Premium
+  until the API accepts it. New purchases attach the MovieDiary user ID as the
+  store account identifier.
+- Rewarded ads set AdMob SSV `user_id` and opaque attempt data before display.
+  The SDK completion callback never mints credit; the app waits for the signed
+  server callback to appear in the backend allowance ledger.
 
 ## Repository and artifact policy
 

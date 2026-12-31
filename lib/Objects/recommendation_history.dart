@@ -17,9 +17,9 @@ class RecommendationHistoryPageData {
 
   factory RecommendationHistoryPageData.fromJson(Map<String, dynamic> json) {
     return RecommendationHistoryPageData(
-      items: _maps(json['items'])
-          .map(RecommendationHistoryBatchSummary.fromJson)
-          .toList(growable: false),
+      items: _maps(
+        json['items'],
+      ).map(RecommendationHistoryBatchSummary.fromJson).toList(growable: false),
       nextCursor: _int(json['nextCursor']),
       hasMore: json['hasMore'] == true,
       legacyArchive: json['legacyArchive'] is Map
@@ -31,11 +31,11 @@ class RecommendationHistoryPageData {
   }
 
   Map<String, dynamic> toJson() => {
-        'items': items.map((item) => item.toJson()).toList(growable: false),
-        'nextCursor': nextCursor,
-        'hasMore': hasMore,
-        'legacyArchive': legacyArchive?.toJson(),
-      };
+    'items': items.map((item) => item.toJson()).toList(growable: false),
+    'nextCursor': nextCursor,
+    'hasMore': hasMore,
+    'legacyArchive': legacyArchive?.toJson(),
+  };
 }
 
 class RecommendationHistoryBatchSummary {
@@ -68,14 +68,16 @@ class RecommendationHistoryBatchSummary {
   ) {
     return RecommendationHistoryBatchSummary(
       batchId: '${json['batchId'] ?? ''}',
-      generatedAt: DateTime.tryParse('${json['generatedAt'] ?? ''}') ??
+      generatedAt:
+          DateTime.tryParse('${json['generatedAt'] ?? ''}') ??
           DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       movieType: _movieType(json['movieType']),
       discoveryLevel: _discoveryLevel(json['discoveryLevel']),
       itemCount: _int(json['itemCount']),
-      previewItems: _maps(json['previewItems'])
-          .map(Movie.fromJson)
-          .toList(growable: false),
+      previewItems: Movie.parseList(
+        json['previewItems'],
+        source: 'Recommendation history preview',
+      ),
       ratingsVersion: _nullableString(json['ratingsVersion']),
       promptVersion: _nullableString(json['promptVersion']),
       scoreVersion: _nullableString(json['scoreVersion']),
@@ -84,18 +86,19 @@ class RecommendationHistoryBatchSummary {
   }
 
   Map<String, dynamic> toJson() => {
-        'batchId': batchId,
-        'generatedAt': generatedAt.toIso8601String(),
-        'movieType': movieType.index,
-        'discoveryLevel': discoveryLevel.index,
-        'itemCount': itemCount,
-        'previewItems':
-            previewItems.map((movie) => movie.toJson()).toList(growable: false),
-        'ratingsVersion': ratingsVersion,
-        'promptVersion': promptVersion,
-        'scoreVersion': scoreVersion,
-        'model': model,
-      };
+    'batchId': batchId,
+    'generatedAt': generatedAt.toIso8601String(),
+    'movieType': movieType.index,
+    'discoveryLevel': discoveryLevel.index,
+    'itemCount': itemCount,
+    'previewItems': previewItems
+        .map((movie) => movie.toJson())
+        .toList(growable: false),
+    'ratingsVersion': ratingsVersion,
+    'promptVersion': promptVersion,
+    'scoreVersion': scoreVersion,
+    'model': model,
+  };
 }
 
 class RecommendationHistoryLegacySummary {
@@ -115,18 +118,20 @@ class RecommendationHistoryLegacySummary {
     return RecommendationHistoryLegacySummary(
       latestAt: DateTime.tryParse('${json['latestAt'] ?? ''}'),
       itemCount: _int(json['itemCount']),
-      previewItems: _maps(json['previewItems'])
-          .map(Movie.fromJson)
-          .toList(growable: false),
+      previewItems: Movie.parseList(
+        json['previewItems'],
+        source: 'Legacy recommendation history preview',
+      ),
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'latestAt': latestAt?.toIso8601String(),
-        'itemCount': itemCount,
-        'previewItems':
-            previewItems.map((movie) => movie.toJson()).toList(growable: false),
-      };
+    'latestAt': latestAt?.toIso8601String(),
+    'itemCount': itemCount,
+    'previewItems': previewItems
+        .map((movie) => movie.toJson())
+        .toList(growable: false),
+  };
 }
 
 class RecommendationHistoryBatchDetail {
@@ -154,19 +159,18 @@ class RecommendationHistoryBatchDetail {
   final String? scoreVersion;
   final String? model;
 
-  factory RecommendationHistoryBatchDetail.fromJson(
-    Map<String, dynamic> json,
-  ) {
+  factory RecommendationHistoryBatchDetail.fromJson(Map<String, dynamic> json) {
     return RecommendationHistoryBatchDetail(
       batchId: '${json['batchId'] ?? ''}',
-      generatedAt: DateTime.tryParse('${json['generatedAt'] ?? ''}') ??
+      generatedAt:
+          DateTime.tryParse('${json['generatedAt'] ?? ''}') ??
           DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       movieType: _movieType(json['movieType']),
       discoveryLevel: _discoveryLevel(json['discoveryLevel']),
       itemCount: _int(json['itemCount']),
-      items: _maps(json['items'])
-          .map(RecommendationHistoryItem.fromJson)
-          .toList(growable: false),
+      items: _maps(
+        json['items'],
+      ).map(RecommendationHistoryItem.fromJson).toList(growable: false),
       ratingsVersion: _nullableString(json['ratingsVersion']),
       promptVersion: _nullableString(json['promptVersion']),
       scoreVersion: _nullableString(json['scoreVersion']),
@@ -175,17 +179,17 @@ class RecommendationHistoryBatchDetail {
   }
 
   Map<String, dynamic> toJson() => {
-        'batchId': batchId,
-        'generatedAt': generatedAt.toIso8601String(),
-        'movieType': movieType.index,
-        'discoveryLevel': discoveryLevel.index,
-        'itemCount': itemCount,
-        'items': items.map((item) => item.toJson()).toList(growable: false),
-        'ratingsVersion': ratingsVersion,
-        'promptVersion': promptVersion,
-        'scoreVersion': scoreVersion,
-        'model': model,
-      };
+    'batchId': batchId,
+    'generatedAt': generatedAt.toIso8601String(),
+    'movieType': movieType.index,
+    'discoveryLevel': discoveryLevel.index,
+    'itemCount': itemCount,
+    'items': items.map((item) => item.toJson()).toList(growable: false),
+    'ratingsVersion': ratingsVersion,
+    'promptVersion': promptVersion,
+    'scoreVersion': scoreVersion,
+    'model': model,
+  };
 }
 
 class RecommendationHistoryLegacyPage {
@@ -201,13 +205,11 @@ class RecommendationHistoryLegacyPage {
   final bool hasMore;
   final int totalCount;
 
-  factory RecommendationHistoryLegacyPage.fromJson(
-    Map<String, dynamic> json,
-  ) {
+  factory RecommendationHistoryLegacyPage.fromJson(Map<String, dynamic> json) {
     return RecommendationHistoryLegacyPage(
-      items: _maps(json['items'])
-          .map(RecommendationHistoryItem.fromJson)
-          .toList(growable: false),
+      items: _maps(
+        json['items'],
+      ).map(RecommendationHistoryItem.fromJson).toList(growable: false),
       nextCursor: _int(json['nextCursor']),
       hasMore: json['hasMore'] == true,
       totalCount: _int(json['totalCount']),
@@ -215,11 +217,11 @@ class RecommendationHistoryLegacyPage {
   }
 
   Map<String, dynamic> toJson() => {
-        'items': items.map((item) => item.toJson()).toList(growable: false),
-        'nextCursor': nextCursor,
-        'hasMore': hasMore,
-        'totalCount': totalCount,
-      };
+    'items': items.map((item) => item.toJson()).toList(growable: false),
+    'nextCursor': nextCursor,
+    'hasMore': hasMore,
+    'totalCount': totalCount,
+  };
 }
 
 class RecommendationHistoryItem {
@@ -256,13 +258,13 @@ class RecommendationHistoryItem {
   }
 
   Map<String, dynamic> toJson() => {
-        'rank': rank,
-        'movie': movie.toJson(),
-        'userAction': userAction,
-        'matchLabel': matchLabel,
-        'rankScore': rankScore,
-        'explanation': explanation,
-      };
+    'rank': rank,
+    'movie': movie.toJson(),
+    'userAction': userAction,
+    'matchLabel': matchLabel,
+    'rankScore': rankScore,
+    'explanation': explanation,
+  };
 }
 
 Iterable<Map<String, dynamic>> _maps(dynamic value) sync* {
