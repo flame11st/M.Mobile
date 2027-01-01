@@ -3,16 +3,13 @@ import Flutter
 import GoogleMobileAds
 import google_mobile_ads
 
-@UIApplicationMain
-@objc class AppDelegate: FlutterAppDelegate {
-  override func application(
-    _ application: UIApplication,
-    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
-  ) -> Bool {
-    GeneratedPluginRegistrant.register(with: self)
+@main
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    let registry = engineBridge.pluginRegistry
+    GeneratedPluginRegistrant.register(with: registry)
     FLTGoogleMobileAdsPlugin.registerNativeAdFactory(
-      self, factoryId: "movieDiaryCompact", nativeAdFactory: MovieDiaryNativeAdFactory())
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+      registry, factoryId: "movieDiaryCompact", nativeAdFactory: MovieDiaryNativeAdFactory())
   }
 }
 
